@@ -582,7 +582,8 @@ async function autoScheduleDependencies({
     if (dependency.uniquePer === 'day') {
       const existingForDay = await safeCollectionFindOne('event_calendar', {
         eventType: dependency.eventType,
-        serviceDate: shifted.serviceDate
+        serviceDate: shifted.serviceDate,
+        isCancelled: { $ne: true }
       });
       if (existingForDay) {
         continue;
