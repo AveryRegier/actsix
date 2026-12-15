@@ -1,6 +1,7 @@
 import { apiFetch } from './fetch-utils.js';
 import { getContactedBy } from './contact-utils.js';
 import { formatAddressForDisplay, formatAddressForMaps } from './address-utils.js';
+import { renderSupportLinks } from './support-links.js';
 
 // Polyfill for Array.from (iOS 8-10 compatibility)
 if (!Array.from) {
@@ -326,6 +327,7 @@ function displayMembers(members) {
                     <span class="info-value">${member.notes}</span>
                 </div>
             ` : ''}
+            ${renderSupportLinks(member.supportLinks)}
             ${tempLocationHtml}
         </div>
     `;

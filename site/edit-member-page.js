@@ -18,6 +18,99 @@ var selectedLocationId = null;
 var existingTemporaryAddress = null;
 var wasExistingLocationPreselected = false;
 
+function addSupportLinkRow(link) {
+    var row = document.createElement('div');
+    row.className = 'support-link-editor';
+
+    var labelField = document.createElement('div');
+    labelField.className = 'form-group support-link-field';
+    var label = document.createElement('label');
+    label.textContent = 'Purpose';
+    var labelInput = document.createElement('input');
+    labelInput.type = 'text';
+    labelInput.name = 'supportLinkLabel';
+    labelInput.maxLength = 80;
+    labelInput.placeholder = 'e.g., Meal signup';
+    labelInput.value = link && link.label ? link.label : '';
+    labelField.appendChild(label);
+    labelField.appendChild(labelInput);
+
+    var urlField = document.createElement('div');
+    urlField.className = 'form-group support-link-field support-link-url-field';
+    var urlLabel = document.createElement('label');
+    urlLabel.textContent = 'URL';
+    var urlInput = document.createElement('input');
+    urlInput.type = 'url';
+    urlInput.name = 'supportLinkUrl';
+    urlInput.maxLength = 2048;
+    urlInput.placeholder = 'https://...';
+    urlInput.value = link && link.url ? link.url : '';
+    urlField.appendChild(urlLabel);
+    urlField.appendChild(urlInput);
+
+    var removeButton = document.createElement('button');
+    removeButton.type = 'button';
+    removeButton.className = 'support-link-remove';
+    removeButton.setAttribute('aria-label', 'Remove support link');
+    removeButton.textContent = 'Remove';
+    removeButton.addEventListener('click', function() {
+        row.remove();
+    });
+
+    row.appendChild(labelField);
+    row.appendChild(urlField);
+    row.appendChild(removeButton);
+    document.getElementById('supportLinksContainer').appendChild(row);
+}
+
+function loadSupportLinks(supportLinks) {
+    var container = document.getElementById('supportLinksContainer');
+    container.innerHTML = '';
+    if (Array.isArray(supportLinks)) {
+        for (var i = 0; i < supportLinks.length; i++) {
+            addSupportLinkRow(supportLinks[i]);
+        }
+    }
+}
+
+function collectSupportLinks() {
+    var rows = document.querySelectorAll('.support-link-editor');
+    var links = [];
+    for (var i = 0; i < rows.length; i++) {
+        var labelInput = rows[i].querySelector('[name="supportLinkLabel"]');
+        var urlInput = rows[i].querySelector('[name="supportLinkUrl"]');
+        var label = labelInput.value.trim();
+        var rawUrl = urlInput.value.trim();
+
+        if (!label && !rawUrl) continue;
+        if (!label) {
+            labelInput.setCustomValidity('Enter what this link is for.');
+            labelInput.reportValidity();
+            return null;
+        }
+        labelInput.setCustomValidity('');
+        if (!rawUrl) {
+            urlInput.setCustomValidity('Enter a URL for this support link.');
+            urlInput.reportValidity();
+            return null;
+        }
+
+        try {
+            var url = new URL(rawUrl);
+            if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+                throw new Error('invalid protocol');
+            }
+            urlInput.setCustomValidity('');
+            links.push({ label: label, url: url.href });
+        } catch (error) {
+            urlInput.setCustomValidity('Enter a valid http or https URL.');
+            urlInput.reportValidity();
+            return null;
+        }
+    }
+    return links;
+}
+
 function updateTagBadges() {
     var labels = document.querySelectorAll('.tag-badge');
     for (var i = 0; i < labels.length; i++) {
@@ -41,6 +134,14 @@ function attachTagBadgeHandlers() {
 
 // Consolidated DOMContentLoaded listener
 document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('addSupportLinkBtn').addEventListener('click', function() {
+        addSupportLinkRow();
+        var rows = document.querySelectorAll('.support-link-editor');
+        if (rows.length) {
+            rows[rows.length - 1].querySelector('[name="supportLinkLabel"]').focus();
+        }
+    });
+
     // Clear temporary location button
     document.getElementById('clearTempBtn').addEventListener('click', function(e) {
         e.preventDefault();
@@ -72,6 +173,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         cb.checked = tags.indexOf(cb.value) !== -1;
                     }
                     updateTagBadges();
+                    loadSupportLinks(member.supportLinks);
                     // Load temporary address if exists
                     if (member.temporaryAddress && member.temporaryAddress.locationId) {
                         loadTemporaryLocation(member.temporaryAddress);
@@ -280,6 +382,10 @@ document.getElementById('memberForm').onsubmit = function(e) {
         relationship: form.relationship.value,
         tags: tagValues
     };
+
+    var supportLinks = collectSupportLinks();
+    if (supportLinks === null) return;
+    member.supportLinks = supportLinks;
 
     // Add temporary address based on what happened with location selection
     if (selectedLocationId && !wasExistingLocationPreselected) {

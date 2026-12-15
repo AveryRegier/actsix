@@ -3,6 +3,7 @@ import { ApiError, handleApiError } from '../util/error.js';
 import { safeCollectionFind, safeCollectionInsert, safeCollectionUpdate } from '../util/helpers.js';
 import { verifyRole } from '../auth/auth.js';
 import { tags } from '../util/tags.js';
+import { normalizeSupportLinks } from '../util/support-links.js';
 
 function validationErrorResponse(c, message, statusCode = 400) {
   throw new ApiError(message, statusCode);
@@ -200,6 +201,14 @@ export default function registerMemberRoutes(app) {
         return c.json({ error: 'Validation failed', message: 'Age must be between 0 and 150' }, 400);
       }
 
+      if (Object.prototype.hasOwnProperty.call(body, 'supportLinks')) {
+        const supportLinksResult = normalizeSupportLinks(body.supportLinks);
+        if (supportLinksResult.error) {
+          return c.json({ error: 'Validation failed', message: supportLinksResult.error }, 400);
+        }
+        body.supportLinks = supportLinksResult.value;
+      }
+
       // Validate temporaryAddress if provided
       if (body.temporaryAddress) {
         const tempAddressError = validateTemporaryAddress(body.temporaryAddress);
@@ -288,6 +297,14 @@ export default function registerMemberRoutes(app) {
 
       if (body.age && (body.age < 0 || body.age > 150)) {
         return validationErrorResponse(c, 'Age must be between 0 and 150');
+      }
+
+      if (Object.prototype.hasOwnProperty.call(body, 'supportLinks')) {
+        const supportLinksResult = normalizeSupportLinks(body.supportLinks);
+        if (supportLinksResult.error) {
+          return validationErrorResponse(c, supportLinksResult.error);
+        }
+        body.supportLinks = supportLinksResult.value;
       }
 
       // Validate temporaryAddress if provided

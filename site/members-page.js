@@ -1,4 +1,5 @@
 import { apiFetch } from './fetch-utils.js';
+import { renderSupportLinks } from './support-links.js';
 
 const pendingNavLinkHtml = [];
 let shouldHideCurrentPageNavLinks = false;
@@ -217,7 +218,7 @@ async function renderMemberTable() {
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td><a class="member-link" href="household.html?id=${encodeURIComponent(member.householdId)}">${member.lastName}</a></td>
-      <td><a class="member-link" href="household.html?id=${encodeURIComponent(member.householdId)}">${member.firstName}</a></td>
+      <td><a class="member-link" href="household.html?id=${encodeURIComponent(member.householdId)}">${member.firstName}</a>${renderSupportLinks(member.supportLinks, { inline: true })}</td>
       <td>${(member.tags || []).map((tag) => `<span class='status-badge'>${tag}</span>`).join(' ')}</td>
     `;
     tbody.appendChild(tr);

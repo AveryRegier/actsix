@@ -1,5 +1,6 @@
 import { apiFetch } from './fetch-utils.js';
 import { getBestContactMethod, getContactedBy, getContactDateClass } from './contact-utils.js';
+import { renderSupportLinks } from './support-links.js';
 
 let summaryData = [];
 
@@ -154,6 +155,15 @@ async function renderSummary(items) {
 
         const rowClass = idx % 2 === 0 ? 'even' : 'odd';
         const summaryContent = escapeHtml(item.summary);
+        const linkedMembers = (item.household.members || []).filter(member =>
+            Array.isArray(member.supportLinks) && member.supportLinks.length > 0
+        );
+        const summarySupportLinks = linkedMembers.flatMap(member =>
+            (member.supportLinks || []).map(link => ({
+                ...link,
+                label: linkedMembers.length > 1 ? `${member.firstName}: ${link.label}` : link.label
+            }))
+        );
 
         return `
             <tr class="summary-row ${rowClass}" data-household-id="${currentHouseholdId}">
@@ -183,6 +193,7 @@ async function renderSummary(items) {
                 </td>
                 <td class="last-contact-col notes-col" data-household-id="${currentHouseholdId}">
                     ${summaryContent}
+                    ${renderSupportLinks(summarySupportLinks, { inline: true })}
                     <span class="cell-badge">Summary</span>
                 </td>
             </tr>
