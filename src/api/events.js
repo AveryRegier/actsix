@@ -1,5 +1,5 @@
 import { getLogger } from '../util/logger.js';
-import { safeCollectionFind, safeCollectionFindOne, safeCollectionInsert, safeCollectionUpdate, safeCollectionCount } from '../util/helpers.js';
+import { safeCollectionFind, safeCollectionFindOne, safeCollectionInsert, safeCollectionUpdate } from '../util/helpers.js';
 import { verifyRole } from '../auth/auth.js';
 
 
@@ -812,7 +812,7 @@ async function canManageAssignments(c, loaded, eventTypeConfigMap = null) {
 }
 
 async function getAssignedMembersByPosition(calendarId) {
-  const assignedSignups = await safeCollectionFind('event_signups', { calendarId, assignedPositionId: { $ne: null } });
+  const assignedSignups = await safeCollectionFind('event_signups', { calendarId }, { throwOnError: true });
   const byPosition = new Map();
   for (const signup of assignedSignups) {
     if (signup?.assignedPositionId) {
@@ -853,20 +853,19 @@ async function buildCalendarView(calendarSlot, eventDefinition) {
   };
 }
 
-// Lightweight status derived purely from the calendar doc's own counts, using
-// indexed countDocuments lookups instead of loading and re-assigning every signup.
-async function getEventStatusFromCalendarDoc(calendarDoc) {
+function getEventStatusFromCalendarDoc(calendarDoc, signups) {
   const criticalPositionIds = Array.isArray(calendarDoc?.criticalPositionIds) ? calendarDoc.criticalPositionIds : [];
   const totalPositions = calendarDoc?.neededCount || 0;
   const criticalTotal = criticalPositionIds.length;
-  const calendarId = calendarDoc._id;
-
-  const [filledCount, criticalFilledCount] = await Promise.all([
-    safeCollectionCount('event_signups', { calendarId, assignedPositionId: { $ne: null } }),
-    criticalTotal > 0
-      ? safeCollectionCount('event_signups', { calendarId, assignedPositionId: { $in: criticalPositionIds } })
-      : Promise.resolve(0)
-  ]);
+  const filledCount = signups.filter(({ assignedPositionId }) =>
+    assignedPositionId != null &&
+    (!Array.isArray(assignedPositionId) || !assignedPositionId.includes(null))
+  ).length;
+  const criticalFilledCount = signups.filter(({ assignedPositionId }) =>
+    Array.isArray(assignedPositionId)
+      ? assignedPositionId.some(positionId => criticalPositionIds.includes(positionId))
+      : criticalPositionIds.includes(assignedPositionId)
+  ).length;
 
   let color = 'green';
   if (criticalFilledCount < criticalTotal) {
@@ -1148,8 +1147,14 @@ async function loadSignupsForCalendar(calendarId, eventId = null) {
   return Array.from(deduped.values());
 }
 
-async function getUnavailableMembers(calendarId, eventId = null) {
-  const signups = await loadSignupsForCalendar(calendarId, eventId);
+async function getUnavailableMembers(calendarId) {
+  const [calendarSignups, legacySignups] = await Promise.all([
+    safeCollectionFind('event_signups', { calendarId, isAvailable: false }, { throwOnError: true }),
+    safeCollectionFind('event_signups', { eventId: calendarId, isAvailable: false }, { throwOnError: true })
+  ]);
+  const signups = [...calendarSignups, ...legacySignups.filter(signup =>
+    signup.calendarId == null || signup.calendarId === calendarId
+  )];
   const unavailableMemberIds = [...new Set(
     signups
       .filter(signup => signup?.isAvailable === false && signup.unavailableAt)
@@ -1160,7 +1165,7 @@ async function getUnavailableMembers(calendarId, eventId = null) {
     return [];
   }
 
-  const members = await safeCollectionFind('members', { _id: { $in: unavailableMemberIds } });
+  const members = await safeCollectionFind('members', { _id: { $in: unavailableMemberIds } }, { throwOnError: true });
   const memberById = new Map(members.map(member => [member._id, member]));
   return unavailableMemberIds
     .map(memberId => memberById.get(memberId))
@@ -1523,7 +1528,7 @@ export default function registerEventRoutes(app) {
 
       const event = await buildCalendarView(loaded.calendarSlot, loaded.eventDefinition);
       const { candidates, assigneeRoles, quickAddAssigneeRole, allowQuickAddAssignee, requiredGender } = await loadAssignmentCandidates(loaded.eventDefinition.eventType, eventTypeConfigMap);
-      const unavailableMembers = await getUnavailableMembers(loaded.calendarSlot._id, loaded.eventDefinition._id);
+      const unavailableMembers = await getUnavailableMembers(loaded.calendarSlot._id);
       
       const assignedMemberIds = new Set(event.positions.map(p => p.assignedMemberId).filter(Boolean));
       const members = await safeCollectionFind('members', { _id: { $in: [...assignedMemberIds] } });
@@ -1587,7 +1592,7 @@ export default function registerEventRoutes(app) {
 
       // 1. Get all future calendar events
       const today = new Date().toISOString().split('T')[0];
-      const futureEvents = (await safeCollectionFind('event_calendar', { serviceDate: { $gte: today } }))
+      const futureEvents = (await safeCollectionFind('event_calendar', { serviceDate: { $gte: today } }, { throwOnError: true }))
         .filter(event => event.isCancelled !== true);
 
       if (!futureEvents || futureEvents.length === 0) {
@@ -1597,19 +1602,21 @@ export default function registerEventRoutes(app) {
       const eventIds = futureEvents.map(e => e._id);
       const eventTypes = [...new Set(futureEvents.map(e => e.eventType).filter(Boolean))];
 
-      // 2. Get all relevant event types and member signups in parallel
       const [eventTypeConfigs, memberSignups] = await Promise.all([
-        safeCollectionFind('event_types', { eventType: { $in: eventTypes } }),
-        safeCollectionFind('event_signups', { memberId, calendarId: { $in: eventIds } })
+        safeCollectionFind('event_types', { eventType: { $in: eventTypes } }, { throwOnError: true }),
+        safeCollectionFind('event_signups', { memberId, calendarId: { $in: eventIds } }, { throwOnError: true })
       ]);
 
-      // Create lookup maps for efficient data joining
       const definitionsByEventType = new Map(eventTypeConfigs.map(def => [def.eventType, def]));
-      const signupsByCalendarId = new Map(memberSignups.map(s => [s.calendarId, s]));
-
-      // 3. Get filled-position status for each event using indexed counts only - no reassignment loop.
-      const statusPairs = await Promise.all(futureEvents.map(async event => [event._id, await getEventStatusFromCalendarDoc(event)]));
-      const statusByEventId = new Map(statusPairs);
+      const signupsByCalendarId = new Map(memberSignups.map(signup => [signup.calendarId, signup]));
+      const statusByEventId = new Map();
+      for (let i = 0; i < futureEvents.length; i += 4) {
+        const statusPairs = await Promise.all(futureEvents.slice(i, i + 4).map(async event => {
+          const signups = await safeCollectionFind('event_signups', { calendarId: event._id }, { throwOnError: true });
+          return [event._id, getEventStatusFromCalendarDoc(event, signups)];
+        }));
+        for (const [eventId, status] of statusPairs) statusByEventId.set(eventId, status);
+      }
 
       // 4. Combine the data
       const results = [];
@@ -1710,7 +1717,7 @@ export default function registerEventRoutes(app) {
           ? await canManageAssignments(c, { calendarSlot: event, eventDefinition: definition }, eventTypeConfigMap)
           : false;
         const unavailableMembers = definition
-          ? await getUnavailableMembers(event._id, definition._id)
+          ? await getUnavailableMembers(event._id)
           : [];
 
         // Derived from positions already loaded above; no extra queries.

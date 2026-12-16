@@ -383,7 +383,7 @@ This document describes what each API endpoint is used for and the input/output 
 - Input:
   - Path: `eventId`
 - Output (200):
-  - `{ event, canManageAssignments, assignmentCandidates, assigneeRoles, quickAddAssigneeRole, allowQuickAddAssignee, requiredGender, openPositions, filledPositions }`
+  - `{ event, canManageAssignments, assignmentCandidates, assigneeRoles, quickAddAssigneeRole, allowQuickAddAssignee, requiredGender, openPositions, filledPositions, unavailableMembers }`
 
 ### `GET /api/member/assignments`
 - Use: Get future events with the current member's signup record for each event.
@@ -392,6 +392,13 @@ This document describes what each API endpoint is used for and the input/output 
 - Output:
   - 200: `Array<{ event, definition, signup }>`
   - 401: unauthorized when member context missing
+  - 500: signup or event lookup failed
+
+Signup lookups use calendar and availability indexes. To inspect missing read indexes, run
+`node scripts/event-signups-index.js create-read-indexes` with `S3_BUCKET` set. After
+reviewing the target bucket, pause signup writes and run the same command with
+`--apply --confirm-bucket <bucket>`. Index creation scans existing signups; restart or
+redeploy all app processes before resuming writes so they load the new index metadata.
 
 ### `GET /api/event-assignments`
 - Use: Return event assignment snapshot for one service date.

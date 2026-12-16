@@ -1,13 +1,14 @@
 import { db } from './sengoClient.js';
 import { getLogger } from './logger.js';
 
-export async function safeCollectionFind(collectionName, query = {}) {
+export async function safeCollectionFind(collectionName, query = {}, options = {}) {
   try {
     const collection = db.collection(collectionName);
     const result = await collection.find(query).toArray();
     return result || [];
   } catch (error) {
     getLogger().error(error, `Error accessing collection ${collectionName}:`);
+    if (options.throwOnError) throw error;
     return [];
   }
 }

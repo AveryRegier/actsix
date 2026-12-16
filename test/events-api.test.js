@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import jwt from 'jsonwebtoken';
-import { safeCollectionInsert } from '../src/util/helpers.js';
+import { safeCollectionCount, safeCollectionFind, safeCollectionInsert } from '../src/util/helpers.js';
 
 const initialMembers = [
   { _id: 'member-1', firstName: 'Ada', lastName: 'One', email: 'ada@example.com', gender: 'male', tags: ['deacon'] },
@@ -616,6 +616,17 @@ describe('events API routes', () => {
       isAvailable: false,
       assignedPositionId: null
     });
+    const definitionId = mockState.event_calendar.find(event => event._id === created.id).eventId;
+    mockState.event_signups.push(
+      {
+        _id: 'signup-another-date', calendarId: 'another-date', eventId: definitionId,
+        memberId: 'member-2', isAvailable: false, unavailableAt: '2026-06-14T08:00:00.000Z'
+      },
+      {
+        _id: 'signup-legacy', eventId: created.id, memberId: 'member-1',
+        isAvailable: false, unavailableAt: '2026-06-07T08:00:00.000Z'
+      }
+    );
 
     const eventAssignmentsResponse = await app.request(`/api/events/${created.id}/assignments`, {
       headers: { 'x-api-key': 'test-generation-key' }
@@ -759,6 +770,8 @@ describe('events API routes', () => {
     });
     expect(missingResponse.status).toBe(404);
 
+    safeCollectionFind.mockClear();
+    safeCollectionCount.mockClear();
     const assignmentsResponse = await app.request('/api/member/assignments', {
       headers: { 'x-api-key': 'test-generation-key' }
     });
@@ -766,6 +779,86 @@ describe('events API routes', () => {
     expect(assignmentsResponse.status).toBe(200);
     const assignments = await assignmentsResponse.json();
     expect(assignments.map(assignment => assignment.event._id)).toEqual(['calendar-active']);
+    expect(safeCollectionCount).not.toHaveBeenCalled();
+    expect(safeCollectionFind.mock.calls.filter(([collectionName]) => collectionName === 'event_signups'))
+      .toEqual(expect.arrayContaining([
+        ['event_signups', { calendarId: 'calendar-active' }, { throwOnError: true }]
+      ]));
+  });
+
+  test('member assignments count only assigned signups for each event with bounded reads', async () => {
+    const { createApp } = await import('../src/api.js');
+    const app = createApp();
+    for (let i = 0; i < 6; i++) {
+      mockState.event_calendar.push({
+        _id: `calendar-${i}`, eventType: 'service-a', serviceDate: '2999-01-01',
+        neededCount: 2, criticalPositionIds: ['P1']
+      });
+    }
+    mockState.event_signups.push(
+      { _id: 'assigned', calendarId: 'calendar-0', memberId: 'script-generator', assignedPositionId: 'P1' },
+      { _id: 'unassigned', calendarId: 'calendar-0', memberId: 'member-1', assignedPositionId: null },
+      { _id: 'missing-position', calendarId: 'calendar-0', memberId: 'member-2' },
+      { _id: 'other', calendarId: 'calendar-1', memberId: 'member-1', assignedPositionId: 'P2' }
+    );
+    const originalFind = safeCollectionFind.getMockImplementation();
+    let active = 0;
+    let maximumActive = 0;
+    safeCollectionFind.mockImplementation(async (collection, query, options) => {
+      if (collection !== 'event_signups' || typeof query.calendarId !== 'string') {
+        return originalFind(collection, query, options);
+      }
+      active++;
+      maximumActive = Math.max(maximumActive, active);
+      try {
+        await new Promise(resolve => setTimeout(resolve, 5));
+        return await originalFind(collection, query, options);
+      } finally {
+        active--;
+      }
+    });
+    try {
+      const response = await app.request('/api/member/assignments', {
+        headers: { 'x-api-key': 'test-generation-key' }
+      });
+      expect(response.status).toBe(200);
+      const result = await response.json();
+      expect(result).toHaveLength(6);
+      expect(result[0].signup._id).toBe('assigned');
+      expect(result[0].event.status).toMatchObject({
+        color: 'yellow', filledCount: 1, criticalFilledCount: 1, openCount: 1
+      });
+      expect(result[1].event.status).toMatchObject({
+        color: 'red', filledCount: 1, criticalFilledCount: 0
+      });
+      expect(result[2].event.status.filledCount).toBe(0);
+      expect(maximumActive).toBeGreaterThan(1);
+      expect(maximumActive).toBeLessThanOrEqual(4);
+    } finally {
+      safeCollectionFind.mockImplementation(originalFind);
+    }
+  });
+
+  test('member assignments reports signup read errors instead of empty status', async () => {
+    const { createApp } = await import('../src/api.js');
+    mockState.event_calendar.push({
+      _id: 'calendar-error', eventType: 'service-a', serviceDate: '2999-01-01'
+    });
+    const originalFind = safeCollectionFind.getMockImplementation();
+    safeCollectionFind.mockImplementation(async (collection, query, options) => {
+      if (collection === 'event_signups' && query.calendarId === 'calendar-error') {
+        throw new Error('signup read failed');
+      }
+      return originalFind(collection, query, options);
+    });
+    try {
+      const response = await createApp().request('/api/member/assignments', {
+        headers: { 'x-api-key': 'test-generation-key' }
+      });
+      expect(response.status).toBe(500);
+    } finally {
+      safeCollectionFind.mockImplementation(originalFind);
+    }
   });
 
   test('PUT /api/events/:id/assignments keeps member on explicitly selected position', async () => {

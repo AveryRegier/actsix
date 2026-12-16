@@ -6,6 +6,12 @@ import { db, sengo } from '../src/util/sengoClient.js';
 const collectionName = 'event_signups';
 const indexKeys = { calendarId: 1, memberId: 1 };
 const indexName = 'calendarId_1_memberId_1';
+const readIndexes = [
+  { calendarId: 1 },
+  { memberId: 1 },
+  { calendarId: 1, isAvailable: 1, memberId: 1 },
+  { eventId: 1, isAvailable: 1, memberId: 1 }
+];
 const bucketName = process.env.S3_BUCKET || 'deacon-care-system';
 const signupCollection = db.collection(collectionName);
 
@@ -361,8 +367,44 @@ async function createUniqueIndex(options, snapshot) {
   console.log(`Created unique index ${indexName}. Restart or redeploy all app processes so they load the unique index metadata.`);
 }
 
+async function createReadIndexes(options) {
+  const indexes = await signupCollection.listIndexes();
+  for (const keys of readIndexes) {
+    const name = Object.entries(keys).map(([field, order]) => `${field}_${order}`).join('_');
+    const existing = indexes.find(index => index.name === name);
+    if (existing) {
+      if (JSON.stringify(existing.key) !== JSON.stringify(keys)) {
+        throw new Error(`Index ${name} has unexpected keys.`);
+      }
+      console.log(`Index ${name} already exists.`);
+      continue;
+    }
+    if (!options.apply) {
+      console.log(`Dry run: would create ${name}.`);
+      continue;
+    }
+    requireWriteConfirmation(options);
+    await signupCollection.createIndex(keys);
+    const created = (await signupCollection.listIndexes()).find(index => index.name === name);
+    if (!created || JSON.stringify(created.key) !== JSON.stringify(keys)) {
+      throw new Error(`Index ${name} could not be verified.`);
+    }
+    console.log(`Created ${name}.`);
+  }
+  if (options.apply) {
+    console.log('Restart or redeploy all app processes so they load the index metadata.');
+  } else {
+    console.log('Re-run with --apply --confirm-bucket <bucket> to create missing indexes.');
+  }
+}
+
 async function main() {
   const options = parseArgs(process.argv.slice(2));
+  if (options.command === 'create-read-indexes') {
+    if (options.apply) requireWriteConfirmation(options);
+    await createReadIndexes(options);
+    return;
+  }
   const snapshot = await loadSnapshot();
   const analysis = analyzeSnapshot(snapshot);
 
@@ -383,7 +425,7 @@ async function main() {
       await createUniqueIndex(options, snapshot);
       break;
     default:
-      throw new Error('Usage: node scripts/event-signups-index.js <report|normalize-legacy|clean-past-duplicates|resolve|create-index> [--apply --confirm-bucket <bucket>] [--file <json>] [--allow-delete-assigned]');
+      throw new Error('Usage: node scripts/event-signups-index.js <report|normalize-legacy|clean-past-duplicates|resolve|create-index|create-read-indexes> [--apply --confirm-bucket <bucket>] [--file <json>] [--allow-delete-assigned]');
   }
 }
 

@@ -67,23 +67,28 @@ Local samples
 
 ## Deployment
 
-- CloudFormation templates (e.g. `cloudformation.yaml`, `cognito-stack.yaml`) and `scripts/deploy-cloudformation.ps1` are used to deploy to AWS.
+- CloudFormation templates (e.g. `cloudformation.yaml`, `cognito-stack.yaml`) and `scripts/deploy-cloudformation.js` are used to deploy to AWS.
 - The Lambda handler is `src/lambda.js`. The application's code is built into `dist/` by `npm run build` and then packaged by `npm run dist`.
 - Environment configuration and secrets are set with your usual AWS tools; the repository contains helper scripts under `hidden/` and `scripts/` for local setup.
 
-Typical deploy steps (power-shell based)
+Typical macOS/Linux shell deploy steps
 
-```powershell
+```sh
 # clean, build
 npm run clean
 npm run build
 # deploy CloudFormation stack
 npm run dist # create zip file for the lambda.  It takes a while.
-$env:ALLOWED_FRAME_HOST = "allowed.host.com" # optional HTTPS embedding host
+export S3_BUCKET="your-deployment-bucket"
+export GENERATION_API_KEY="..."
+export JWT_SECRET="..."
+export GMAIL_APP_PASSWORD="..."
+export GMAIL_FROM_ADDRESS="you@example.com"
+export ALLOWED_FRAME_HOST="allowed.host.com" # optional HTTPS embedding host
 npm run deploy
 ```
 
-See `scripts/deploy-cloudformation.ps1` for the environment-variable expectations and deployment details.
+The deployment script uses the AWS CLI and your configured AWS credentials. See `scripts/deploy-cloudformation.js` for environment-variable expectations and deployment details.
 `ALLOWED_FRAME_HOST` must be a single hostname without a scheme, port, path, or wildcard.
 Only that HTTPS host may embed the app; if unset or empty, embedding is blocked. Direct access remains available.
 The deployment script passes the variable to CloudFormation; set it on each deployment to retain embedding.

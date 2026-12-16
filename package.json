@@ -43,7 +43,8 @@
     "seed:event-types:dry": "node scripts/seed-event-types.js --dry-run",
     "migrate:locations": "node scripts/migrate-locations.js",
     "dist": "node scripts/dist.cjs",
-    "deploy": "powershell.exe -File scripts/deploy-cloudformation.ps1"
+    "deploy": "node scripts/deploy-cloudformation.js",
+    "clean-deploy": "npm run clean; npm run build; npm run dist; npm run deploy"
   },
   "keywords": [
     "ministry",

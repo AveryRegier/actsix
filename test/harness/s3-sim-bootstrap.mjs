@@ -113,6 +113,8 @@ async function initializeSimulatorIndexes() {
       { keys: { calendarId: 1, memberId: 1 }, options: { unique: true } },
       { keys: { eventId: 1, assignedPositionId: 1 } },
       { keys: { memberId: 1 } },
+      { keys: { calendarId: 1, isAvailable: 1, memberId: 1 } },
+      { keys: { eventId: 1, isAvailable: 1, memberId: 1 } },
     ],
   };
 
