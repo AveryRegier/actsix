@@ -521,6 +521,7 @@ async function createCalendarSlot({
       positionId: lockedPosition.positionId,
       isAvailable: true,
       unavailableReason: null,
+      unavailableAt: null,
       assignedPositionId: lockedPosition.positionId,
       updatedAt: nowForSignup
     };
@@ -968,7 +969,8 @@ async function insertSignupOrRecover(signupDocument, fieldsForExisting) {
 async function markMemberAvailable(loaded, memberId, { requestedPositionId = null, unavailableReason = null } = {}) {
   const calendarId = loaded.calendarSlot._id;
   const positions = loaded.eventDefinition.positions || [];
-  const signup = await findMemberSignup(calendarId, memberId);
+  const signups = await findMemberSignups(calendarId, memberId);
+  const signup = signups[0] || null;
 
   const alreadyHoldsValidPosition = signup?.assignedPositionId
     && normalizeEventPositions(positions).some(position => position.positionId === signup.assignedPositionId);
@@ -986,6 +988,7 @@ async function markMemberAvailable(loaded, memberId, { requestedPositionId = nul
     positionId: requestedPositionId,
     isAvailable: true,
     unavailableReason,
+    unavailableAt: null,
     assignedPositionId,
     updatedAt: now
   };
@@ -1009,6 +1012,16 @@ async function markMemberAvailable(loaded, memberId, { requestedPositionId = nul
     }
   }
 
+  for (const duplicateSignup of signups) {
+    if (duplicateSignup._id !== signup?._id && duplicateSignup.unavailableAt) {
+      await safeCollectionUpdate(
+        'event_signups',
+        { _id: duplicateSignup._id },
+        { $set: { unavailableAt: null, updatedAt: now } }
+      );
+    }
+  }
+
   return assignedPositionId;
 }
 
@@ -1024,6 +1037,7 @@ async function markMemberUnavailable(loaded, memberId, unavailableReason = null)
     isAvailable: false,
     assignedPositionId: null,
     unavailableReason,
+    unavailableAt: now,
     updatedAt: now
   };
 
@@ -1034,6 +1048,7 @@ async function markMemberUnavailable(loaded, memberId, unavailableReason = null)
             isAvailable: false,
             assignedPositionId: null,
             unavailableReason,
+          unavailableAt: now,
             updatedAt: now
           }
         : fields;
@@ -1079,6 +1094,7 @@ async function assignMemberToPosition(loaded, memberId, positionId) {
     memberId,
     isAvailable: true,
     unavailableReason: null,
+    unavailableAt: null,
     assignedPositionId: positionId,
     updatedAt: now
   };
@@ -1090,6 +1106,16 @@ async function assignMemberToPosition(loaded, memberId, positionId) {
       { ...fields, positionId: null, createdAt: now },
       fields
     );
+  }
+
+  for (const duplicateSignup of await findMemberSignups(calendarId, memberId)) {
+    if (duplicateSignup._id !== signup?._id && duplicateSignup.unavailableAt) {
+      await safeCollectionUpdate(
+        'event_signups',
+        { _id: duplicateSignup._id },
+        { $set: { unavailableAt: null, updatedAt: now } }
+      );
+    }
   }
 }
 
@@ -1120,6 +1146,30 @@ async function loadSignupsForCalendar(calendarId, eventId = null) {
   }
 
   return Array.from(deduped.values());
+}
+
+async function getUnavailableMembers(calendarId, eventId = null) {
+  const signups = await loadSignupsForCalendar(calendarId, eventId);
+  const unavailableMemberIds = [...new Set(
+    signups
+      .filter(signup => signup?.isAvailable === false && signup.unavailableAt)
+      .map(signup => signup.memberId)
+      .filter(Boolean)
+  )];
+  if (unavailableMemberIds.length === 0) {
+    return [];
+  }
+
+  const members = await safeCollectionFind('members', { _id: { $in: unavailableMemberIds } });
+  const memberById = new Map(members.map(member => [member._id, member]));
+  return unavailableMemberIds
+    .map(memberId => memberById.get(memberId))
+    .filter(Boolean)
+    .map(member => ({
+      _id: member._id,
+      firstName: member.firstName,
+      lastName: member.lastName
+    }));
 }
 
 async function loadCalendarAndDefinition(calendarId, eventTypeConfigMap = null) {
@@ -1473,6 +1523,7 @@ export default function registerEventRoutes(app) {
 
       const event = await buildCalendarView(loaded.calendarSlot, loaded.eventDefinition);
       const { candidates, assigneeRoles, quickAddAssigneeRole, allowQuickAddAssignee, requiredGender } = await loadAssignmentCandidates(loaded.eventDefinition.eventType, eventTypeConfigMap);
+      const unavailableMembers = await getUnavailableMembers(loaded.calendarSlot._id, loaded.eventDefinition._id);
       
       const assignedMemberIds = new Set(event.positions.map(p => p.assignedMemberId).filter(Boolean));
       const members = await safeCollectionFind('members', { _id: { $in: [...assignedMemberIds] } });
@@ -1510,7 +1561,8 @@ export default function registerEventRoutes(app) {
         allowQuickAddAssignee,
         requiredGender,
         openPositions: printableAssignments.filter(position => !position.assignedMember),
-        filledPositions: printableAssignments.filter(position => position.assignedMember)
+        filledPositions: printableAssignments.filter(position => position.assignedMember),
+        unavailableMembers
       });
     } catch (error) {
       getLogger().error(error, 'Error fetching event assignments:');
@@ -1657,6 +1709,9 @@ export default function registerEventRoutes(app) {
         const canManage = definition
           ? await canManageAssignments(c, { calendarSlot: event, eventDefinition: definition }, eventTypeConfigMap)
           : false;
+        const unavailableMembers = definition
+          ? await getUnavailableMembers(event._id, definition._id)
+          : [];
 
         // Derived from positions already loaded above; no extra queries.
         const status = deriveEventStatusFromPositions(enrichedPositions);
@@ -1669,7 +1724,8 @@ export default function registerEventRoutes(app) {
           status,
           eventType: eventTypeConfig ? eventTypeConfig.title : event.eventType,
           cancelGroup: resolveCancelGroup(event.eventType, eventTypeConfigMap, eventTypeNames),
-          canManageAssignments: canManage
+          canManageAssignments: canManage,
+          unavailableMembers
         };
       }));
 

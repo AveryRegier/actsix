@@ -64,6 +64,7 @@ test.describe('sign ups page (site-only)', () => {
 
     await page.goto(`/event-assignments.html?serviceDate=${encodeURIComponent(seed.serviceDate)}`);
     await expect(page.getByText('Filled: 0/1')).toBeVisible();
-    await expect(page.getByText('Open positions needed: Signup Toggle Spot')).toBeVisible();
+    await expect(page.locator('.unavailable-members-callout')).toContainText('Unavailable members:');
+    await expect(page.locator('.unavailable-members-callout')).toContainText('SortDeacon');
   });
 });

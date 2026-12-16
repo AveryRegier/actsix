@@ -8,7 +8,6 @@ const serviceDate = params.get('serviceDate');
 
 const pageMessage = document.getElementById('pageMessage');
 const assignmentHeader = document.getElementById('assignmentHeader');
-const openPositionsCallout = document.getElementById('openPositionsCallout');
 const assignmentsTableWrap = document.getElementById('assignmentsTableWrap');
 const eventActions = document.getElementById('eventActions');
 
@@ -77,6 +76,16 @@ function renderFilledBadge(status) {
   const filledCount = status?.filledCount || 0;
   const totalPositions = status?.totalPositions || 0;
   return `<span class="status-badge" style="background:${colors.background}; color:${colors.text};">Filled: ${filledCount}/${totalPositions}</span>`;
+}
+
+function renderUnavailableMembersCallout(unavailableMembers) {
+  const memberNames = (Array.isArray(unavailableMembers) ? unavailableMembers : [])
+    .map(getMemberDisplayName)
+    .map(escapeHtml);
+
+  return memberNames.length
+    ? `<div class="unavailable-members-callout" style="background:#fff5d6; border:1px solid #e3c976; border-radius:8px; padding:12px; margin-top:10px;"><strong>Unavailable members:</strong> ${memberNames.join(', ')}</div>`
+    : '<div class="unavailable-members-callout" style="background:#e2f5e7; border:1px solid #98c5a2; border-radius:8px; padding:12px; margin-top:10px;"><strong>No members have marked themselves unavailable.</strong></div>';
 }
 
 function getMemberDisplayName(member) {
@@ -403,12 +412,7 @@ function renderAssignmentsTableWithPositions(event, positions, canManage) {
   `;
 }
 
-function renderAssignmentBlock(event, openPositions, canManage, assignmentCandidates) {
-  const openNames = (openPositions || []).map(position => escapeHtml(position.label));
-  const callout = openNames.length
-    ? `<div style="background:#fff5d6; border:1px solid #e3c976; border-radius:8px; padding:12px; margin-top:10px;"><strong>Open positions needed:</strong> ${openNames.join(', ')}</div>`
-    : '<div style="background:#e2f5e7; border:1px solid #98c5a2; border-radius:8px; padding:12px; margin-top:10px;"><strong>All positions are currently filled.</strong></div>';
-
+function renderAssignmentBlock(event, unavailableMembers, canManage, assignmentCandidates) {
   const assignmentHint = canManage
     ? '<div style="margin-top:12px; background:#eef5f7; border:1px solid #c9d8de; border-radius:8px; padding:10px; color:#426671;">Click Open or an assigned name to edit assignment.</div>'
     : '';
@@ -423,7 +427,7 @@ function renderAssignmentBlock(event, openPositions, canManage, assignmentCandid
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
         ${renderFilledBadge(event.status)}
       </div>
-      ${callout}
+      ${renderUnavailableMembersCallout(unavailableMembers)}
       <div style="margin-top:14px;">
         ${renderAssignmentsTable(event, canManage)}
       </div>
@@ -433,13 +437,8 @@ function renderAssignmentBlock(event, openPositions, canManage, assignmentCandid
   `;
 }
 
-function renderAssignmentBlockWithPositions(event, positions, openPositions, canManage) {
+function renderAssignmentBlockWithPositions(event, positions, unavailableMembers, canManage) {
   // Variant for when positions come from the API response, not embedded in event
-  const openNames = (openPositions || []).map(position => escapeHtml(position.label));
-  const callout = openNames.length
-    ? `<div style="background:#fff5d6; border:1px solid #e3c976; border-radius:8px; padding:12px; margin-top:10px;"><strong>Open positions needed:</strong> ${openNames.join(', ')}</div>`
-    : '<div style="background:#e2f5e7; border:1px solid #98c5a2; border-radius:8px; padding:12px; margin-top:10px;"><strong>All positions are currently filled.</strong></div>';
-
   const assignmentHint = canManage
     ? '<div style="margin-top:12px; background:#eef5f7; border:1px solid #c9d8de; border-radius:8px; padding:10px; color:#426671;">Click Open or an assigned name to edit assignment.</div>'
     : '';
@@ -454,7 +453,7 @@ function renderAssignmentBlockWithPositions(event, positions, openPositions, can
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
         ${renderFilledBadge(event.status)}
       </div>
-      ${callout}
+      ${renderUnavailableMembersCallout(unavailableMembers)}
       <div style="margin-top:14px;">
         ${renderAssignmentsTableWithPositions(event, positions, canManage)}
       </div>
@@ -595,7 +594,6 @@ async function loadAssignmentsForEvent(calendarEventId) {
 
   const event = body.event;
   const canManage = body.canManageAssignments === true;
-  const openPositions = body.openPositions || [];
   const assignmentCandidates = Array.isArray(body.assignmentCandidates) ? body.assignmentCandidates : [];
   const quickAddAssigneeRole = String(body.quickAddAssigneeRole || '').trim();
   const allowQuickAddAssignee = body.allowQuickAddAssignee === true;
@@ -615,8 +613,7 @@ async function loadAssignmentsForEvent(calendarEventId) {
     </div>
   `;
 
-  openPositionsCallout.innerHTML = '';
-  assignmentsTableWrap.innerHTML = renderAssignmentBlock(event, openPositions, canManage, assignmentCandidates);
+  assignmentsTableWrap.innerHTML = renderAssignmentBlock(event, body.unavailableMembers, canManage, assignmentCandidates);
   eventActions.innerHTML = canManage ? renderCancelEventButtons(await loadCancelGroupItems(event, body.cancelGroup)) : '';
   wireCancelEventButtons();
   if (canManage) {
@@ -644,8 +641,6 @@ async function loadAssignmentsForDate(date) {
       <div><span class="status-badge">${events.length} events</span></div>
     </div>
   `;
-  openPositionsCallout.innerHTML = '';
-
   const validEvents = events.filter(item => item.event && Array.isArray(item.openPositions));
   if (validEvents.length === 0) {
     showMessage('No printable assignments available for this date.', true);
@@ -659,7 +654,7 @@ async function loadAssignmentsForDate(date) {
     .map(item => renderAssignmentBlockWithPositions(
       item.event,
       item.positions || [],
-      item.openPositions || [],
+      item.unavailableMembers,
       item.canManageAssignments === true
     ))
     .join('');

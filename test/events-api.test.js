@@ -385,11 +385,13 @@ describe('events API routes', () => {
     expect((await toggleAvailability(false)).status).toBe(200);
     expect(mockState.event_signups).toHaveLength(1);
     expect(mockState.event_signups[0].assignedPositionId).toBeNull();
+    expect(mockState.event_signups[0].unavailableAt).toEqual(expect.any(String));
 
     expect((await toggleAvailability(true)).status).toBe(200);
     expect(mockState.event_signups).toHaveLength(1);
     expect(mockState.event_signups[0]._id).toBe(originalSignupId);
     expect(mockState.event_signups[0].assignedPositionId).toBe('P1');
+    expect(mockState.event_signups[0].unavailableAt).toBeNull();
   });
 
   test('PUT unavailable treats concurrent duplicate-key insert as success and clears winning position', async () => {
@@ -599,12 +601,31 @@ describe('events API routes', () => {
       })
     });
     const created = await createResponse.json();
+    mockState.event_signups.push({
+      _id: 'signup-unavailable-member',
+      calendarId: created.id,
+      memberId: 'member-1',
+      isAvailable: false,
+      unavailableAt: '2026-06-07T08:00:00.000Z',
+      assignedPositionId: null
+    });
+    mockState.event_signups.push({
+      _id: 'signup-no-response',
+      calendarId: created.id,
+      memberId: 'member-2',
+      isAvailable: false,
+      assignedPositionId: null
+    });
 
     const eventAssignmentsResponse = await app.request(`/api/events/${created.id}/assignments`, {
       headers: { 'x-api-key': 'test-generation-key' }
     });
     expect(eventAssignmentsResponse.status).toBe(200);
-    expect((await eventAssignmentsResponse.json()).canManageAssignments).toBe(true);
+    const eventAssignments = await eventAssignmentsResponse.json();
+    expect(eventAssignments.canManageAssignments).toBe(true);
+    expect(eventAssignments.unavailableMembers).toEqual([
+      { _id: 'member-1', firstName: 'Ada', lastName: 'One' }
+    ]);
 
     const dateAssignmentsResponse = await app.request('/api/event-assignments?serviceDate=2026-06-07', {
       headers: { 'x-api-key': 'test-generation-key' }
@@ -614,6 +635,9 @@ describe('events API routes', () => {
     expect(dateAssignments[0].canManageAssignments).toBe(true);
     expect(dateAssignments[0].event.status).toEqual(dateAssignments[0].status);
     expect(dateAssignments[0].event.status.totalPositions).toBeGreaterThan(0);
+    expect(dateAssignments[0].unavailableMembers).toEqual([
+      { _id: 'member-1', firstName: 'Ada', lastName: 'One' }
+    ]);
 
     const saveResponse = await app.request(`/api/events/${created.id}/assignments`, {
       method: 'PUT',
