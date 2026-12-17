@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { normalizeSupportLinks } from '../src/util/support-links.js';
-import { getValidSupportLinks, renderSupportLinks } from '../site/support-links.js';
+import { getHouseholdSummaryMembers, normalizeSupportLinks } from '../src/util/support-links.js';
+import { getSummarySupportLinks, getValidSupportLinks, renderSupportLinks } from '../site/support-links.js';
 
 describe('support links', () => {
   test('normalizes valid HTTP links', () => {
@@ -29,5 +29,43 @@ describe('support links', () => {
     expect(links).toHaveLength(1);
     expect(renderSupportLinks(links)).toContain('Care &lt;page&gt;');
     expect(renderSupportLinks(links)).not.toContain('javascript:');
+  });
+
+  test('summary links include sources from deceased household members', () => {
+    const members = [
+      {
+        _id: 'active',
+        firstName: 'Pat',
+        tags: ['member'],
+        supportLinks: [{ label: 'CaringBridge', url: 'https://example.test/pat' }]
+      },
+      {
+        _id: 'deceased',
+        firstName: 'Alex',
+        tags: ['member', 'deceased'],
+        supportLinks: [{ label: 'Meal signup', url: 'https://example.test/alex' }]
+      }
+    ];
+
+    const membersWithHousehold = members.map(member => ({ ...member, householdId: 'household' }));
+    const summaryMembers = getHouseholdSummaryMembers(membersWithHousehold, 'household');
+    const summaryLinks = summaryMembers.supportLinks;
+    const renderedLinks = getSummarySupportLinks({ supportLinks: summaryLinks });
+
+    expect(summaryMembers.members.map(member => member._id)).toEqual(['active']);
+    expect(renderedLinks).toEqual([
+      {
+        label: 'Pat: CaringBridge',
+        url: 'https://example.test/pat',
+        memberId: 'active',
+        memberFirstName: 'Pat'
+      },
+      {
+        label: 'Alex: Meal signup',
+        url: 'https://example.test/alex',
+        memberId: 'deceased',
+        memberFirstName: 'Alex'
+      }
+    ]);
   });
 });

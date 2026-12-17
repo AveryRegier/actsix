@@ -270,7 +270,7 @@ This document describes what each API endpoint is used for and the input/output 
 - Input:
   - Optional header: `If-Modified-Since`
 - Output:
-  - 200: `{ summary: SummaryItem[] }`
+  - 200: `{ summary: SummaryItem[] }`; each item includes `household`, active `household.members`, `assignedDeacons`, `lastContact`, `summary`, and `supportLinks` from all household members, including deceased members
   - 304: unchanged
 
 ## Common Locations

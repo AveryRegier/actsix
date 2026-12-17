@@ -2,6 +2,30 @@ const MAX_SUPPORT_LINKS = 10;
 const MAX_LABEL_LENGTH = 80;
 const MAX_URL_LENGTH = 2048;
 
+export function collectSupportLinksFromMembers(members) {
+  if (!Array.isArray(members)) return [];
+
+  return members.flatMap(member => {
+    if (!member || !Array.isArray(member.supportLinks)) return [];
+    return member.supportLinks.map(link => ({
+      ...link,
+      memberId: member._id,
+      memberFirstName: member.firstName
+    }));
+  });
+}
+
+export function getHouseholdSummaryMembers(members, householdId) {
+  const allMembers = Array.isArray(members)
+    ? members.filter(member => member?.householdId === householdId)
+    : [];
+
+  return {
+    members: allMembers.filter(member => !member.tags?.includes('deceased')),
+    supportLinks: collectSupportLinksFromMembers(allMembers)
+  };
+}
+
 export function normalizeSupportLinks(supportLinks) {
   if (!Array.isArray(supportLinks)) {
     return { error: 'supportLinks must be an array' };

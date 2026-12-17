@@ -1,6 +1,7 @@
 import { getLogger } from '../util/logger.js';
-import { safeCollectionFind, safeCollectionFindOne, safeCollectionInsert, safeCollectionUpdate, getCache, setCache } from '../util/helpers.js';
+import { safeCollectionFind, safeCollectionFindOne, safeCollectionInsert, safeCollectionUpdate, getCache, setCache, deleteCache } from '../util/helpers.js';
 import { verifyRole } from '../auth/auth.js';
+import { getHouseholdSummaryMembers } from '../util/support-links.js';
 
 const VALID_CONTACT_TYPES = ['phone', 'visit', 'church', 'text', 'voicemail', 'note'];
 
@@ -274,6 +275,15 @@ export default function registerContactRoutes(app) {
   app.options('/api/reports/summary', async (c) => {
     try {
       const cacheDoc = await getCache('reports_summary');
+      if (
+        cacheDoc &&
+        cacheDoc.data &&
+        Array.isArray(cacheDoc.data.summary) &&
+        !cacheDoc.data.summary.every(item => Array.isArray(item.supportLinks))
+      ) {
+        await deleteCache('reports_summary');
+        return c.text('', 404);
+      }
       if (cacheDoc && cacheDoc.updatedAt) {
         const lastModified = new Date(cacheDoc.updatedAt).toUTCString();
         const ifModifiedSince = c.req.header('If-Modified-Since');
@@ -308,7 +318,14 @@ export default function registerContactRoutes(app) {
       // Try to serve cached summary if available
       try {
         const cacheDoc = await getCache('reports_summary');
-        if (cacheDoc && cacheDoc.data) {
+        if (
+          cacheDoc &&
+          cacheDoc.data &&
+          Array.isArray(cacheDoc.data.summary) &&
+          !cacheDoc.data.summary.every(item => Array.isArray(item.supportLinks))
+        ) {
+          await deleteCache('reports_summary');
+        } else if (cacheDoc && cacheDoc.data) {
           const lastModified = new Date(cacheDoc.updatedAt).toUTCString();
           const ifModifiedSince = c.req.header('if-modified-since');
           if (ifModifiedSince) {
@@ -348,8 +365,10 @@ export default function registerContactRoutes(app) {
       // }
       // contacts = contacts.sort((a, b) => new Date(b.contactDate) - new Date(a.contactDate));
       const summary = households.map(household => {
-        const householdMembers = members.filter(m => m.householdId === household._id).filter(m => !m.tags?.includes('deceased'));
+        const householdSummaryMembers = getHouseholdSummaryMembers(members, household._id);
+        const householdMembers = householdSummaryMembers.members;
         const householdMemberIds = householdMembers.map(m => m._id);
+        const supportLinks = householdSummaryMembers.supportLinks;
         const assignedDeacons = assignments
           .filter(a => a.householdId === household._id);
         const deaconMembers = deacons.filter(d => assignedDeacons.some(a => a.deaconMemberId === d._id));
@@ -380,6 +399,7 @@ export default function registerContactRoutes(app) {
           //   }]
           // },
           assignedDeacons: deaconMembers,
+          supportLinks,
           lastContact,
           // lastContact: {
           //   contactDate: '2023-10-01',

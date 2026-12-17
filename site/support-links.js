@@ -26,6 +26,30 @@ export function getValidSupportLinks(supportLinks) {
   }, []);
 }
 
+export function getSummarySupportLinks(summaryItem) {
+  const summaryLinks = Array.isArray(summaryItem?.supportLinks)
+    ? summaryItem.supportLinks
+    : (summaryItem?.household?.members || []).flatMap(member =>
+      (member.supportLinks || []).map(link => ({
+        ...link,
+        memberId: member._id,
+        memberFirstName: member.firstName
+      }))
+    );
+  const linkedMemberIds = new Set(
+    summaryLinks
+      .filter(link => link && link.memberId)
+      .map(link => String(link.memberId))
+  );
+
+  return summaryLinks.map(link => ({
+    ...link,
+    label: linkedMemberIds.size > 1 && link.memberFirstName
+      ? `${link.memberFirstName}: ${link.label}`
+      : link.label
+  }));
+}
+
 export function renderSupportLinks(supportLinks, options = {}) {
   const links = getValidSupportLinks(supportLinks);
   if (!links.length) return '';
