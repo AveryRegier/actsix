@@ -14,7 +14,10 @@ function getNextSundayDate() {
 
 async function seedSchedulableEventType(page, eventType, title) {
   const response = await page.request.post('/api/events/types', {
-    headers: { 'content-type': 'application/json' },
+    headers: {
+      'content-type': 'application/json',
+      origin: new URL(page.url()).origin
+    },
     data: {
       eventType,
       title,

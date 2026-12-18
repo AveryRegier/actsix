@@ -9,7 +9,10 @@ function getFutureDate(daysAhead = 14) {
 
 async function seedEventType(page, eventType, title) {
   const response = await page.request.post('/api/events/types', {
-    headers: { 'content-type': 'application/json' },
+    headers: {
+      'content-type': 'application/json',
+      origin: new URL(page.url()).origin
+    },
     data: {
       eventType,
       title,
@@ -28,7 +31,10 @@ async function seedEventType(page, eventType, title) {
 
 async function createEvent(page, eventType, serviceDate, serviceTime = '09:00') {
   const response = await page.request.post('/api/events', {
-    headers: { 'content-type': 'application/json' },
+    headers: {
+      'content-type': 'application/json',
+      origin: new URL(page.url()).origin
+    },
     data: {
       eventType,
       serviceDate,
