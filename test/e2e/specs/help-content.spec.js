@@ -1,5 +1,5 @@
 import { test, expect } from '../support/browser-coverage.js';
-import { authenticateAsRole } from '../support/site-session-helpers.js';
+import { authenticateAsRole, authenticateAsSeededMember } from '../support/site-session-helpers.js';
 
 test.describe('help content behavior', () => {
   test('login help renders markdown sections and images', async ({ page }) => {
@@ -73,5 +73,15 @@ test.describe('help content behavior', () => {
     expect(
       /Viewing the Members List|No help is available for your role on this page\./i.test(helpText),
     ).toBeTruthy();
+  });
+
+  test('admin sees all help behaviors for a page', async ({ page }) => {
+    await authenticateAsSeededMember(page, 'admin');
+
+    await page.goto('/help.html?page=household');
+
+    await expect(page.locator('#help-content')).toContainText(/Viewing Household Details/i);
+    await expect(page.locator('#help-content')).toContainText(/Deacon Assignments/i);
+    await expect(page.locator('#help-content')).toContainText(/Contact History/i);
   });
 });

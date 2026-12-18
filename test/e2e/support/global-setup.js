@@ -61,6 +61,7 @@ async function seedSummarySortData() {
   const deacon = await addMember('SortDeacon', ['deacon']);
   const staff = await addMember('SortStaff', ['staff']);
   const helper = await addMember('SortHelper', ['helper']);
+  const admin = await addMember('SortAdmin', ['admin']);
 
   const dayMs = 24 * 60 * 60 * 1000;
   // Name order differs from newest-contact order; SortNever has no contact.
@@ -88,7 +89,7 @@ async function seedSummarySortData() {
 
   fs.writeFileSync(
     path.join(process.cwd(), 'test-results', 'e2e-summary-seed.json'),
-    JSON.stringify({ deacon, staff, helper, cancelEvents }),
+    JSON.stringify({ deacon, staff, helper, admin, cancelEvents }),
   );
 }
 

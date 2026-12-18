@@ -16,7 +16,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 });
 
-// Determine the user's role token ('deacon', 'staff', 'helper', or null)
+// Determine the user's role token from the authenticated member record.
 async function getCurrentRole() {
   try {
     const memberId = localStorage.getItem('memberId');
@@ -33,6 +33,7 @@ async function getCurrentRole() {
     if (tags.includes('deacon')) return 'deacon';
     if (tags.includes('staff')) return 'staff';
     if (tags.includes('helper')) return 'helper';
+    if (tags.includes('admin')) return 'admin';
     return null;
   } catch {
     return null;
@@ -51,6 +52,7 @@ function getBehaviorsForRole(config, pageKey, role) {
 
   const entries = config[pageKey];
   if (!Array.isArray(entries)) return [];
+  if (role === 'admin') return entries;
   return entries.filter(entry => {
     const roles = entry.roles || [];
     return roles.includes('*') || (role !== null && roles.includes(role));

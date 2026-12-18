@@ -67,7 +67,9 @@ export function generateToken(user) {
                     ? 'helper'
                     : tags.includes('usher')
                         ? 'usher'
-                        : null;
+                        : tags.includes('admin')
+                            ? 'admin'
+                            : null;
 
     const token = jwt.sign({ id: user._id, email: user.email, role }, process.env.JWT_SECRET, { expiresIn: '361d' });
     return token;
