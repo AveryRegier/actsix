@@ -188,29 +188,8 @@ async function deploy() {
     throw new Error('CloudFormation did not return ApiGatewayUrl.');
   }
 
-  const apiUrl = new URL(apiGatewayUrl);
-  const apiId = apiUrl.hostname.split('.')[0];
-  if (!apiId || !apiUrl.hostname.includes('.execute-api.')) {
-    throw new Error(`Could not extract API Gateway ID from ${apiGatewayUrl}.`);
-  }
-
-  const deploymentId = await runAws([
-    'apigatewayv2', 'create-deployment',
-    '--api-id', apiId,
-    '--description', `deploy ${new Date().toISOString()}`,
-    '--query', 'DeploymentId',
-    '--output', 'text'
-  ], { captureOutput: true });
-  if (!deploymentId || deploymentId === 'None') {
-    throw new Error(`API Gateway did not return a deployment ID for ${apiId}.`);
-  }
-
-  await runAws([
-    'apigatewayv2', 'update-stage',
-    '--api-id', apiId,
-    '--stage-name', '$default',
-    '--deployment-id', deploymentId
-  ]);
+  // HTTP API auto-deploy is enabled on $default, so CloudFormation's route and
+  // integration update is published automatically.
   console.log(`Deployment complete. API: ${apiGatewayUrl}`);
 }
 

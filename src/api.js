@@ -10,6 +10,7 @@ import registerContactRoutes from './api/contacts.js'
 import registerCommonLocationRoutes from './api/common-locations.js'
 import registerEventRoutes from './api/events.js'
 import registerEmailLoginRoutes from './auth/email-login.js'
+import { roleForTags } from './auth/auth.js'
 import registerContactFormRoutes from './form/contact-form.js'
 import { safeCollectionFind } from './util/helpers.js'
 import logger, {getLogger, follow, addContexts, addContext } from './util/logger.js';
@@ -289,6 +290,27 @@ export function createApp() {
     addContext('routeType', 'api');
     return await next();
   });
+
+  app.get('/api/session', async (c) => {
+    const memberId = c.req.memberId
+    if (!memberId) {
+      return c.json({ error: 'Unauthorized access' }, 401)
+    }
+
+    const members = await safeCollectionFind('members', { _id: memberId })
+    const member = members?.[0]
+    if (!member) {
+      return c.json({
+        memberId,
+        role: c.req.role || null
+      })
+    }
+
+    return c.json({
+      memberId: member._id,
+      role: roleForTags(member.tags || []) || c.req.role || null
+    })
+  })
 
   registerMemberRoutes(app)
   registerHouseholdRoutes(app)

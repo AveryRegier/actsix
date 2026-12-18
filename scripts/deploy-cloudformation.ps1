@@ -180,39 +180,7 @@ if (-not $ApiGatewayUrl -or $ApiGatewayUrl -eq "None") {
     exit 1
 }
 
-# Extract API id from the ApiGatewayUrl (format: https://{apiId}.execute-api.{region}.amazonaws.com)
-try {
-    $apiHost = $ApiGatewayUrl -replace '^https?://',''
-    $apiId = $apiHost.Split('.')[0]
-    if (-not $apiId) {
-        throw "Failed to parse apiId from $ApiGatewayUrl"
-    }
-    Write-Host "Detected ApiId: $apiId"
-} catch {
-    Write-Host "Could not extract ApiId from ApiGatewayUrl: $_"
-    $apiId = $null
-}
-
-# Publish a new deployment for the HTTP API (apigatewayv2) and update the $default stage to point to it.
-# This ensures the API stage uses the latest configuration without replacing the ApiGateway resource itself.
-if ($apiId) {
-    Write-Host "Creating API Gateway deployment for API ID: $apiId"
-    $deploymentId = aws apigatewayv2 create-deployment --api-id $apiId --description "deploy $((Get-Date).ToString('o'))" --query 'DeploymentId' --output text
-    if ($LASTEXITCODE -ne 0 -or -not $deploymentId -or $deploymentId -eq 'None') {
-        Write-Host "Failed to create API deployment (or none returned). Skipping stage update."
-    } else {
-        Write-Host "Created deployment: $deploymentId. Updating stage 'default' to use this deployment."
-        # Update the $default stage to point to the new deployment
-        aws apigatewayv2 update-stage --api-id $apiId --stage-name '$default' --deployment-id $deploymentId
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host "Failed to update stage to new deployment. You may need to run the update manually."
-        } else {
-            Write-Host "API Gateway stage updated to new deployment successfully."
-        }
-    }
-} else {
-    Write-Host "ApiId not available; skipping API deployment publish step."
-}
+Write-Host "HTTP API auto-deploy is enabled; no separate stage publication is required."
 
 if ($DeployCognitoStack) {
     # Configure CallbackURLs after application stack deployment

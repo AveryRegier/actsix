@@ -55,9 +55,8 @@ export async function findMemberByEmail(email) {
     return (await safeCollectionFind("members", { email }))?.[0] || null;
 }
 
-export function generateToken(user) {
-    const tags = (user.tags || []);
-    const role = tags.includes('deacon')
+export function roleForTags(tags = []) {
+    return tags.includes('deacon')
         ? 'deacon'
         : tags.includes('staff')
             ? 'staff'
@@ -70,6 +69,11 @@ export function generateToken(user) {
                         : tags.includes('admin')
                             ? 'admin'
                             : null;
+}
+
+export function generateToken(user) {
+    const tags = (user.tags || []);
+    const role = roleForTags(tags);
 
     const token = jwt.sign({ id: user._id, email: user.email, role }, process.env.JWT_SECRET, { expiresIn: '361d' });
     return token;

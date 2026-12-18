@@ -194,6 +194,7 @@ Resources:
     Properties:
       ApiId: !Ref ApiGateway
       StageName: $default
+      AutoDeploy: true
 
   LambdaInvokePermission:
     Type: AWS::Lambda::Permission

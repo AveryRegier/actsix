@@ -16,42 +16,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 });
 
-// Determine the user's role token from the authenticated member record.
-async function getCurrentRole() {
+async function getCurrentSession() {
   try {
-    const memberId = localStorage.getItem('memberId');
-    if (!memberId) return null;
-
-    const resp = await fetch(`/api/members/${encodeURIComponent(memberId)}`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem('authToken') || ''}` }
-    });
+    const resp = await fetch('/api/session');
     if (!resp.ok) return null;
-
-    const payload = await resp.json();
-    const member = payload && payload.member ? payload.member : payload;
-    const tags = Array.isArray(member && member.tags) ? member.tags : [];
-    if (tags.includes('deacon')) return 'deacon';
-    if (tags.includes('staff')) return 'staff';
-    if (tags.includes('helper')) return 'helper';
-    if (tags.includes('admin')) return 'admin';
-    return null;
+    return await resp.json();
   } catch {
     return null;
   }
 }
 
 // Filter behavior entries from config for this page and role
-function getBehaviorsForRole(config, pageKey, role) {
-  let hasStoredMemberId = false;
-  try {
-    hasStoredMemberId = Boolean(localStorage.getItem('memberId'));
-  } catch {
-    // Treat unavailable browser storage as signed out.
-  }
-  if (!hasStoredMemberId && pageKey !== 'login' && pageKey !== 'email-login') return [];
+function getBehaviorsForRole(config, pageKey, session) {
+  if (!session && pageKey !== 'login' && pageKey !== 'email-login') return [];
 
   const entries = config[pageKey];
   if (!Array.isArray(entries)) return [];
+  const role = session?.role || null;
   if (role === 'admin') return entries;
   return entries.filter(entry => {
     const roles = entry.roles || [];
@@ -141,8 +122,8 @@ async function loadHelpContent() {
     return;
   }
 
-  const role = await getCurrentRole();
-  const behaviors = getBehaviorsForRole(config, pageKey, role);
+  const session = await getCurrentSession();
+  const behaviors = getBehaviorsForRole(config, pageKey, session);
 
   if (behaviors.length === 0) {
     contentEl.innerHTML = '<p class="help-empty">No help is available for your role on this page.</p>';

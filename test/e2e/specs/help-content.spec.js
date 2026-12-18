@@ -64,21 +64,23 @@ test.describe('help content behavior', () => {
     await expect(page.locator('#help-content')).toContainText(/Deacon Assignments/i);
   });
 
-  test('members help shows configured content or explicit role-unavailable state', async ({ page }) => {
+  test('members help shows configured content', async ({ page }) => {
     await authenticateAsRole(page, 'deacon');
 
     await page.goto('/help.html?page=members');
 
-    const helpText = await page.locator('#help-content').innerText();
-    expect(
-      /Viewing the Members List|No help is available for your role on this page\./i.test(helpText),
-    ).toBeTruthy();
+    await expect(page.locator('#help-content')).toContainText(/Viewing the Members List/i);
   });
 
   test('admin sees all help behaviors for a page', async ({ page }) => {
     await authenticateAsSeededMember(page, 'admin');
 
     await page.goto('/help.html?page=household');
+    await page.evaluate(() => {
+      localStorage.removeItem('memberId');
+      localStorage.removeItem('authToken');
+    });
+    await page.reload();
 
     await expect(page.locator('#help-content')).toContainText(/Viewing Household Details/i);
     await expect(page.locator('#help-content')).toContainText(/Deacon Assignments/i);
