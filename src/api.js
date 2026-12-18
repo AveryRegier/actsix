@@ -27,6 +27,7 @@ try {
 } catch {
   deploymentTime = new Date().toUTCString();
 }
+const buildEtag = `"${String(process.env.BUILD_VERSION || Date.parse(deploymentTime)).replaceAll('"', '')}"`
 
 // MIME types for static files
 const mimeTypes = {
@@ -65,9 +66,18 @@ async function serveStatic(c, filePath) {
     const contentType = mimeTypes[ext] || 'application/octet-stream'
 
     c.header('Content-Type', contentType)
-    c.header('Cache-Control', 'public, max-age=300') // Cache for 5 minutes
+    c.header('Cache-Control', 'public, max-age=0, must-revalidate')
     // when the lambda was last deployed
     c.header("Last-Modified", deploymentTime);
+    c.header('ETag', buildEtag)
+    const ifNoneMatch = c.req.header('if-none-match')
+    const ifModifiedSince = c.req.header('if-modified-since')
+    const modifiedSince = ifModifiedSince ? new Date(ifModifiedSince) : null
+    if (ifNoneMatch === buildEtag
+      || (!ifNoneMatch && modifiedSince && !Number.isNaN(modifiedSince.getTime())
+        && Date.parse(deploymentTime) <= modifiedSince.getTime())) {
+      return c.body(null, 304)
+    }
     return c.body(content)
   } catch (error) {
     getLogger().error(error, 'Error serving static file:');

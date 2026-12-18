@@ -133,6 +133,7 @@ Resources:
       Environment:
         Variables:
           S3_BUCKET: !Ref S3BucketName
+          BUILD_VERSION: !Ref S3ObjectVersion
           # COGNITO_CLIENT_ID: !Ref CognitoAppClientId
           # COGNITO_LOGIN_URL: !Ref CognitoLoginUrl
           API_GATEWAY_URL:
