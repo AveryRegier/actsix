@@ -77,9 +77,12 @@ function prepareDistFolder() {
 
 function createZip() {
     const output = fs.createWriteStream(OUTPUT_ZIP);
-    const archive = archiver('zip', {
+    const options = {
         zlib: { level: 6 } // Balanced compression for speed and size
-    });
+    };
+    const archive = typeof archiver === 'function'
+        ? archiver('zip', options)
+        : new archiver.ZipArchive(options);
 
     output.on('close', () => {
         console.log(`Zip file created: ${OUTPUT_ZIP} (${archive.pointer()} total bytes)`);
