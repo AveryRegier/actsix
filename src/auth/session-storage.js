@@ -90,7 +90,9 @@ export async function validateAuthSession(decoded, {
 
     const member = await findMember(decoded.id);
     const memberSessionVersion = currentSessionVersion(member);
-    if (!member || memberSessionVersion !== decoded.sessionVersion) {
+    if (!member
+        || member.tags?.includes('deceased')
+        || memberSessionVersion !== decoded.sessionVersion) {
         return null;
     }
 

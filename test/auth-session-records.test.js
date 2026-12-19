@@ -128,6 +128,32 @@ describe('auth session records', () => {
         }
     });
 
+    it('rejects a session when the member is deceased', async () => {
+        const simulator = new S3BucketSimulator();
+        vi.spyOn(S3Client.prototype, 'send').mockImplementation(command => simulator.handleCommand(command));
+        const client = new SengoClient({ logger: { level: 'error' } });
+        const collection = client.db('auth-session-disabled-test').collection('auth_sessions');
+        const token = jwt.sign(
+            { id: 'member', sessionVersion: 0 },
+            process.env.JWT_SECRET,
+            { expiresIn: '1h', jwtid: 'session-a' }
+        );
+
+        try {
+            await recordAuthSession(token, 'email', collection);
+            expect(await validateAuthSession(jwt.decode(token), {
+                collection,
+                findMember: async () => ({
+                    _id: 'member',
+                    sessionVersion: 0,
+                    tags: ['deacon', 'deceased']
+                })
+            })).toBeNull();
+        } finally {
+            await client.close();
+        }
+    });
+
     it('revoking one session leaves another device session valid', async () => {
         const simulator = new S3BucketSimulator();
         vi.spyOn(S3Client.prototype, 'send').mockImplementation(command => simulator.handleCommand(command));

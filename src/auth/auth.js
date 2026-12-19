@@ -127,6 +127,9 @@ export async function authenticateUser(email, validationCode) {
     if (!member) {
         return null;
     }
+    if (member.tags?.includes('deceased')) {
+        return null;
+    }
     const expiration = member.validationCodes?.find(vc => vc.code === validationCode)?.expiresAt;
     if(!expiration || expiration < Date.now()) {
         return null;
