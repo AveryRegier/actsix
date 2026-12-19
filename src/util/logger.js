@@ -24,4 +24,4 @@ const follow = async (fn, init, mapStatus) => follower.follow(fn, init, mapStatu
 follow.bind(follower);
 
 export {follow, addContext, addContexts};
-setLogLevel('debug');
+setLogLevel(process.env.NODE_ENV === 'test' && process.env.E2E_DEBUG_OUTPUT !== '1' ? 'error' : 'debug');

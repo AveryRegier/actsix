@@ -14,6 +14,7 @@
     "test:coverage": "vitest run --coverage",
     "coverage:check": "node scripts/check-coverage-thresholds.js",
     "e2e": "npm run e2e:policy && cross-env E2E_PORT=3101 E2E_BASE_URL= playwright test -c test/e2e/playwright.config.js",
+    "e2e:verbose": "cross-env E2E_DEBUG_OUTPUT=1 npm run e2e --",
     "e2e:smoke": "npm run e2e:policy && cross-env E2E_PORT=3101 E2E_BASE_URL= playwright test -c test/e2e/playwright.config.js --grep @smoke",
     "e2e:debug": "npm run e2e:policy && cross-env E2E_PORT=3101 E2E_BASE_URL= playwright test -c test/e2e/playwright.config.js --debug",
     "e2e:mcp": "npm run e2e && npm run e2e:artifacts",

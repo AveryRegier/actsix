@@ -447,6 +447,8 @@ async function waitForCode(email, timeoutMs = 10_000) {
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  console.log(`[waitForCode] Timeout after ${pollCount} polls (${timeoutMs}ms), no code found for ${email}`);
+  if (process.env.E2E_DEBUG_OUTPUT === '1') {
+    console.log(`[waitForCode] Timeout after ${pollCount} polls (${timeoutMs}ms), no code found for ${email}`);
+  }
   return null;
 }

@@ -4,6 +4,7 @@ import { S3BucketSimulator } from './s3-bucket-simulator.js';
 import { appendMailboxMessage } from './fake-mailbox.js';
 
 const require = createRequire(import.meta.url);
+const debugEnabled = process.env.E2E_DEBUG_OUTPUT === '1';
 
 function loadAwsS3Module() {
   try {
@@ -18,19 +19,21 @@ const awsS3 = loadAwsS3Module();
 
 async function patchMailer() {
   if (process.env.USE_FAKE_MAILER !== '1') {
-    console.log('[s3-sim-bootstrap] USE_FAKE_MAILER not set, skipping mailer patch');
+    if (debugEnabled) console.log('[s3-sim-bootstrap] USE_FAKE_MAILER not set, skipping mailer patch');
     return;
   }
 
-  console.log('[s3-sim-bootstrap] Patching nodemailer with fake mailer');
+  if (debugEnabled) console.log('[s3-sim-bootstrap] Patching nodemailer with fake mailer');
   const nodemailer = (await import('nodemailer')).default;
   const originalCreateTransport = nodemailer.createTransport;
 
   nodemailer.createTransport = function fakeCreateTransport() {
-    console.log('[s3-sim-bootstrap] fakeCreateTransport called');
+    if (debugEnabled) console.log('[s3-sim-bootstrap] fakeCreateTransport called');
     return {
       sendMail: async (mailOptions = {}) => {
-        console.log('[s3-sim-bootstrap] Fake sendMail called with:', { to: mailOptions.to, subject: mailOptions.subject });
+        if (debugEnabled) {
+          console.log('[s3-sim-bootstrap] Fake sendMail called with:', { to: mailOptions.to, subject: mailOptions.subject });
+        }
         try {
           appendMailboxMessage({
             to: mailOptions.to,
@@ -40,9 +43,9 @@ async function patchMailer() {
             html: mailOptions.html,
             headers: mailOptions.headers,
           });
-          console.log('[s3-sim-bootstrap] Email appended to mailbox successfully');
+          if (debugEnabled) console.log('[s3-sim-bootstrap] Email appended to mailbox successfully');
         } catch (err) {
-          console.log('[s3-sim-bootstrap] Error appending to mailbox:', err);
+          console.error('[s3-sim-bootstrap] Error appending to mailbox:', err);
           throw err;
         }
         return { messageId: `fake-${Date.now()}` };
@@ -51,30 +54,34 @@ async function patchMailer() {
   };
 
   nodemailer.__originalCreateTransport = originalCreateTransport;
-  console.log('[s3-sim-bootstrap] Mailer patching complete');
+  if (debugEnabled) console.log('[s3-sim-bootstrap] Mailer patching complete');
 }
 
 const simulator = new S3BucketSimulator();
 const originalSend = awsS3.S3Client.prototype.send;
 
-console.log('[s3-sim-bootstrap] S3Client.prototype.send:', typeof originalSend);
-console.log('[s3-sim-bootstrap] USE_S3_SIMULATOR:', process.env.USE_S3_SIMULATOR);
-console.log('[s3-sim-bootstrap] USE_FAKE_MAILER:', process.env.USE_FAKE_MAILER);
+if (debugEnabled) {
+  console.log('[s3-sim-bootstrap] S3Client.prototype.send:', typeof originalSend);
+  console.log('[s3-sim-bootstrap] USE_S3_SIMULATOR:', process.env.USE_S3_SIMULATOR);
+  console.log('[s3-sim-bootstrap] USE_FAKE_MAILER:', process.env.USE_FAKE_MAILER);
+}
 
 await patchMailer();
 
 awsS3.S3Client.prototype.send = function patchedSend(command, ...args) {
   const commandType = command?.constructor?.name || 'Unknown';
   if (process.env.USE_S3_SIMULATOR !== '1') {
-    console.log('[s3-sim-bootstrap] Bypassing simulator (USE_S3_SIMULATOR not set), using real AWS for:', commandType);
+    if (debugEnabled) {
+      console.log('[s3-sim-bootstrap] Bypassing simulator (USE_S3_SIMULATOR not set), using real AWS for:', commandType);
+    }
     return originalSend.call(this, command, ...args);
   }
 
-  console.log('[s3-sim-bootstrap] Routing S3 command to simulator:', commandType);
+  if (debugEnabled) console.log('[s3-sim-bootstrap] Routing S3 command to simulator:', commandType);
   return simulator.handleCommand(command);
 };
 
-console.log('[s3-sim-bootstrap] S3 simulator patch complete');
+if (debugEnabled) console.log('[s3-sim-bootstrap] S3 simulator patch complete');
 
 globalThis.__ACTSIX_S3SIM__ = simulator;
 
@@ -144,19 +151,38 @@ async function initializeSimulatorIndexes() {
     const probeCalendarId = `${probeId}_calendar`;
     const probeMemberId = `${probeId}_member`;
     let duplicateRejected = false;
-    await signups.insertOne({ _id: `${probeId}_first`, calendarId: probeCalendarId, memberId: probeMemberId });
+    const originalConsoleError = console.error;
+    if (!debugEnabled) {
+      console.error = (...args) => {
+        const [message, context] = args;
+        if (
+          typeof message === 'string'
+          && message.includes('E11000 duplicate key error')
+          && context?.err?.name === 'DuplicateKeyError'
+        ) {
+          return;
+        }
+        originalConsoleError(...args);
+      };
+    }
     try {
-      await signups.insertOne({ _id: `${probeId}_duplicate`, calendarId: probeCalendarId, memberId: probeMemberId });
-    } catch (error) {
-      if (error?.name !== 'DuplicateKeyError') throw error;
-      duplicateRejected = true;
+      await signups.insertOne({ _id: `${probeId}_first`, calendarId: probeCalendarId, memberId: probeMemberId });
+      try {
+        await signups.insertOne({ _id: `${probeId}_duplicate`, calendarId: probeCalendarId, memberId: probeMemberId });
+      } catch (error) {
+        if (error?.name !== 'DuplicateKeyError') throw error;
+        duplicateRejected = true;
+      } finally {
+        await signups.deleteOne({ _id: `${probeId}_first` });
+        await signups.deleteOne({ _id: `${probeId}_duplicate` });
+      }
     } finally {
-      await signups.deleteOne({ _id: `${probeId}_first` });
-      await signups.deleteOne({ _id: `${probeId}_duplicate` });
+      if (!debugEnabled) console.error = originalConsoleError;
     }
     if (!duplicateRejected) throw new Error('Simulator unique signup index accepted a duplicate calendarId/memberId pair');
-
-    console.log('[s3-sim-bootstrap] Production-shaped indexes initialized, including unique event_signups(calendarId, memberId)');
+    if (debugEnabled) {
+      console.log('[s3-sim-bootstrap] Production-shaped indexes initialized, including unique event_signups(calendarId, memberId)');
+    }
   } finally {
     await client.close();
   }

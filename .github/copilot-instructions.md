@@ -11,6 +11,7 @@ Never commit unless instructed to do so.  Never push to remote on main branch.
 - If a test violates policy, do a **surgical edit**: remove or rewrite only the violating tests/lines. **Do not delete whole spec files** unless explicitly requested.
 - Use `s3Simulator` and its seeding utilities (`seedWorkflowScenario`, `seedDemoData`) for test setup.
 - API mocking (`page.route()`) is ONLY for screenshot tests (`test/e2e/screenshots/`).
+- When E2E tests fail, rerun the failing test with `npm run e2e:verbose -- --grep "<test name>"` before investigating. This enables mailbox, simulator, auth, email, and member diagnostics while leaving normal E2E output quiet.
 
 ## Help System
 

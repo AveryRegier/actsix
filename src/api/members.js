@@ -227,7 +227,8 @@ export default function registerMemberRoutes(app) {
         }
       }
 
-      console.error('Building memberData object');
+      const debugE2e = process.env.NODE_ENV !== 'test' || process.env.E2E_DEBUG_OUTPUT === '1';
+      if (debugE2e) console.error('Building memberData object');
       const memberData = {
         ...body,
         householdId,
@@ -235,21 +236,23 @@ export default function registerMemberRoutes(app) {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
-      console.error('memberData built, about to insert');
+      if (debugE2e) console.error('memberData built, about to insert');
       // only other deacons can modify tags as they allow secure access to the site
       const role = c.req.role; // Assuming role is set in the request
       if(memberAccessRoles.includes(role)) {
         memberData.tags = body.tags || [];
       }
 
-      console.error('Calling safeCollectionInsert...');
+      if (debugE2e) console.error('Calling safeCollectionInsert...');
       const result = await safeCollectionInsert('members', memberData);
-      console.error('Insert completed, result:', result);
+      if (debugE2e) console.error('Insert completed, result:', result);
       return c.json({ message: 'Member created successfully', id: result.insertedId, member: memberData });
     } catch (error) {
-      console.error('=== CAUGHT ERROR in member creation ===');
-      console.error('Error message:', error.message);
-      console.error('Error stack:', error.stack);
+      if (process.env.NODE_ENV !== 'test' || process.env.E2E_DEBUG_OUTPUT === '1') {
+        console.error('=== CAUGHT ERROR in member creation ===');
+        console.error('Error message:', error.message);
+        console.error('Error stack:', error.stack);
+      }
       getLogger().error({ error: error.message, stack: error.stack }, 'Error creating member:');
       return c.json({ error: 'Failed to create member', message: error.message }, 500);
     }
