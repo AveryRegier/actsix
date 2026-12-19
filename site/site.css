@@ -1135,3 +1135,12 @@ th {
 		text-align: center;
 	}
 }
+.session-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 1rem;
+}
+
+.session-actions .danger-button {
+  background: #8b1e1e;
+}
