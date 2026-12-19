@@ -15,6 +15,10 @@ vi.mock('../src/auth/session-storage.js', () => ({
     revokeAuthSession: vi.fn(),
     validateAuthSession: vi.fn(() => null)
 }));
+vi.mock('../src/auth/auth-rate-limit.js', () => ({
+    allowEmailCodeRequest: vi.fn(() => ({ allowed: true, retryAfterSeconds: 0 })),
+    requestClientIdentifier: vi.fn(() => '127.0.0.1')
+}));
 
 import {
     authenticateUser,
@@ -25,6 +29,7 @@ import {
     verifyToken
 } from '../src/auth/auth.js';
 import { recordAuthSession, revokeAuthSession, validateAuthSession } from '../src/auth/session-storage.js';
+import { allowEmailCodeRequest } from '../src/auth/auth-rate-limit.js';
 import registerEmailLoginRoutes from '../src/auth/email-login.js';
 
 describe('email login session cookie', () => {
@@ -35,6 +40,10 @@ describe('email login session cookie', () => {
         generateToken.mockClear();
         verifyToken.mockReturnValue(null);
         validateAuthSession.mockResolvedValue(null);
+        allowEmailCodeRequest.mockResolvedValue({
+            allowed: true,
+            retryAfterSeconds: 0
+        });
         revokeAuthSession.mockReset();
         app = new Hono();
         registerEmailLoginRoutes(app);
@@ -96,6 +105,27 @@ describe('email login session cookie', () => {
 
         expect(response.status).toBe(200);
         expect(consoleLog).not.toHaveBeenCalled();
+    });
+
+    it('throttles code requests before member lookup', async () => {
+        allowEmailCodeRequest.mockResolvedValue({
+            allowed: false,
+            retryAfterSeconds: 120
+        });
+
+        const response = await app.request('https://app.example.test/email-request-code', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Forwarded-For': '192.0.2.10'
+            },
+            body: JSON.stringify({ email: 'member@example.test' })
+        });
+
+        expect(response.status).toBe(429);
+        expect(response.headers.get('retry-after')).toBe('120');
+        expect(findMemberByEmail).not.toHaveBeenCalled();
+        expect(generateAndSendValidationCode).not.toHaveBeenCalled();
     });
 
     it('removes legacy localStorage credentials during signout', async () => {

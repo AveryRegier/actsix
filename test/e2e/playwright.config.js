@@ -47,6 +47,8 @@ export default defineConfig({
       USE_FAKE_MAILER: process.env.USE_FAKE_MAILER || '1',
       FAKE_MAILBOX_FILE: process.env.FAKE_MAILBOX_FILE || path.join(rootDir, 'test-results', 'fake-mailbox.json'),
       JWT_SECRET: process.env.JWT_SECRET || 'actsix-e2e-secret',
+      EMAIL_CODE_REQUEST_LIMIT: process.env.EMAIL_CODE_REQUEST_LIMIT || '1000',
+      EMAIL_CODE_REQUEST_IP_LIMIT: process.env.EMAIL_CODE_REQUEST_IP_LIMIT || '5000',
       APP_NAME: process.env.APP_NAME || 'ActSix E2E',
       GENERATION_API_KEY: process.env.GENERATION_API_KEY || 'test-generation-key',
       GMAIL_FROM_ADDRESS: process.env.GMAIL_FROM_ADDRESS || 'e2e@example.local',
