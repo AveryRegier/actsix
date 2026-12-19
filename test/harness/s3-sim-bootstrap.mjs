@@ -16,14 +16,14 @@ function loadAwsS3Module() {
 
 const awsS3 = loadAwsS3Module();
 
-function patchMailer() {
+async function patchMailer() {
   if (process.env.USE_FAKE_MAILER !== '1') {
     console.log('[s3-sim-bootstrap] USE_FAKE_MAILER not set, skipping mailer patch');
     return;
   }
 
   console.log('[s3-sim-bootstrap] Patching nodemailer with fake mailer');
-  const nodemailer = require('nodemailer');
+  const nodemailer = (await import('nodemailer')).default;
   const originalCreateTransport = nodemailer.createTransport;
 
   nodemailer.createTransport = function fakeCreateTransport() {
@@ -61,7 +61,7 @@ console.log('[s3-sim-bootstrap] S3Client.prototype.send:', typeof originalSend);
 console.log('[s3-sim-bootstrap] USE_S3_SIMULATOR:', process.env.USE_S3_SIMULATOR);
 console.log('[s3-sim-bootstrap] USE_FAKE_MAILER:', process.env.USE_FAKE_MAILER);
 
-patchMailer();
+await patchMailer();
 
 awsS3.S3Client.prototype.send = function patchedSend(command, ...args) {
   const commandType = command?.constructor?.name || 'Unknown';
