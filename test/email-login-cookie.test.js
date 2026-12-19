@@ -133,6 +133,30 @@ describe('email login session cookie', () => {
         expect(generateAndSendValidationCode).not.toHaveBeenCalled();
     });
 
+    it('returns the same generic response for known and unknown members', async () => {
+        findMemberByEmail.mockResolvedValueOnce({
+            _id: 'member',
+            email: 'known@example.test'
+        }).mockResolvedValueOnce(null);
+
+        const requestCode = email => app.request('https://app.example.test/email-request-code', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email })
+        });
+
+        const knownResponse = await requestCode('known@example.test');
+        const unknownResponse = await requestCode('unknown@example.test');
+        const knownBody = await knownResponse.json();
+        const unknownBody = await unknownResponse.json();
+
+        expect(knownResponse.status).toBe(200);
+        expect(unknownResponse.status).toBe(200);
+        expect(knownBody).toEqual(unknownBody);
+        expect(JSON.stringify(knownBody)).not.toContain('known@example.test');
+        expect(generateAndSendValidationCode).toHaveBeenCalledTimes(1);
+    });
+
     it('throttles code verification before authentication', async () => {
         allowEmailCodeVerification.mockResolvedValue({
             allowed: false,

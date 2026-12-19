@@ -158,11 +158,11 @@ export default function registerEmailLoginRoutes(app) {
       // first see if the email exists in the members collection
       const member = await findMemberByEmail(email);
       if (!member) {
-        return c.text('Member not found', 404);
+        return c.json({ message: 'If an eligible account exists, a validation code was sent' });
       }
       
       await generateAndSendValidationCode(member);
-      return c.json({ message: 'Validation code sent' });
+      return c.json({ message: 'If an eligible account exists, a validation code was sent' });
     } catch {
       logger.error('Error requesting validation code');
       return c.text('Internal server error', 500);
