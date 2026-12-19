@@ -1,6 +1,6 @@
 # Agent Instructions
 
-This project uses **bd** (beads) for issue tracking. Run `bd onboard` to get started.
+Use the /caveman skill.
 
 ## Architecture Layers
 
@@ -25,42 +25,10 @@ This project uses **bd** (beads) for issue tracking. Run `bd onboard` to get sta
 - No direct API calls from E2E specs: disallow `page.request.*`, raw Playwright `request` HTTP calls, and helper wrappers around those calls.
 - If only part of a spec is non-compliant, fix only those tests/lines. Do not delete entire spec files unless the user explicitly requests full-file removal.
 
-## Quick Reference
+# Landing the plane
+All work if committed must be to a branch.  Never main or master branch.  Those are for the human to merge if desired.
 
-```bash
-bd ready              # Find available work
-bd show <id>          # View issue details
-bd update <id> --status in_progress  # Claim work
-bd close <id>         # Complete work
-bd sync               # Sync with git
-```
-
-## Landing the Plane (Session Completion)
-
-**When ending a work session**, you MUST complete ALL steps below. Work is NOT complete until `git push` succeeds.
-
-**MANDATORY WORKFLOW:**
-
-1. **File issues for remaining work** - Create issues for anything that needs follow-up
-2. **Run quality gates** (if code changed) - Tests, linters, builds
-   ```bash
-   npm run build:validate
-   ```
-3. **Update issue status** - Close finished work, update in-progress items
-4. **PUSH TO REMOTE** - This is MANDATORY:
-   ```bash
-   git pull --rebase
-   bd sync
-   git push
-   git status  # MUST show "up to date with origin"
-   ```
-5. **Clean up** - Clear stashes, prune remote branches
-6. **Verify** - All changes committed AND pushed
-7. **Hand off** - Provide context for next session
-
-**CRITICAL RULES:**
-- Work is NOT complete until `git push` succeeds
-- NEVER stop before pushing - that leaves work stranded locally
-- NEVER say "ready to push when you are" - YOU must push
-- If push fails, resolve and retry until it succeeds
-
+# Agent temporary docs and plans
+Store temporary plans, summaries, and thoughts in the current session's
+`plan.md` and `files/` directory under `~/.copilot/session-state/<session-id>/`.
+Never place these files in checked-in locations.

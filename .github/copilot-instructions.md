@@ -1,33 +1,8 @@
 # Copilot Instructions
 
-Always use Muninn DB.
 Do not say "Let me", instead say "I am" when you are taking action.
 Always use the caveman skill.
 Never commit unless instructed to do so.  Never push to remote on main branch.
-
-## Muninn Lifecycle
-
-1.  `muninn status` (MCP tool) or `muninn status` (CLI) to check.
-2.  If down, `muninn start`.
-3.  If start fails, `muninn logs --no-follow` to diagnose.
-4.  Only ask user for help if auto-start fails.
-
-## Memory Writes
-
-Write to Muninn often. Include:
-- Decisions & rationale
-- Problems & insights
-- Lessons learned
-- Project goals & constraints
-- Deferred work (tech debt, etc.)
-- Handoff context
-
-## Memory Reads
-
-Read from Muninn before risky work, or when uncertain about:
-- Tradeoffs
-- Architecture
-- Goals or conventions
 
 ## E2E Testing
 
