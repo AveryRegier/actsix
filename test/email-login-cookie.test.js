@@ -20,6 +20,10 @@ vi.mock('../src/auth/auth-rate-limit.js', () => ({
     allowEmailCodeVerification: vi.fn(() => ({ allowed: true, retryAfterSeconds: 0 })),
     requestClientIdentifier: vi.fn(() => '127.0.0.1')
 }));
+vi.mock('../src/auth/auth-audit.js', () => ({
+    auditAuthEvent: vi.fn(),
+    authAuditFingerprint: vi.fn(value => `hash:${value}`)
+}));
 
 import {
     authenticateUser,
@@ -31,6 +35,7 @@ import {
 } from '../src/auth/auth.js';
 import { recordAuthSession, revokeAuthSession, validateAuthSession } from '../src/auth/session-storage.js';
 import { allowEmailCodeRequest, allowEmailCodeVerification } from '../src/auth/auth-rate-limit.js';
+import { auditAuthEvent } from '../src/auth/auth-audit.js';
 import registerEmailLoginRoutes from '../src/auth/email-login.js';
 
 describe('email login session cookie', () => {
@@ -73,6 +78,10 @@ describe('email login session cookie', () => {
         expect(clearValidationCodesForMemberId).toHaveBeenCalledWith('member');
         expect(generateToken).toHaveBeenCalledWith({ _id: 'member' });
         expect(recordAuthSession).toHaveBeenCalledWith('signed-token', 'email');
+        expect(auditAuthEvent).toHaveBeenCalledWith(
+            'email_login_succeeded',
+            expect.objectContaining({ memberId: 'member' })
+        );
 
         const cookie = response.headers.get('set-cookie');
         expect(cookie).toContain('actsix=signed-token');
@@ -96,6 +105,12 @@ describe('email login session cookie', () => {
         expect(response.headers.get('set-cookie')).toBeNull();
         expect(clearValidationCodesForMemberId).not.toHaveBeenCalled();
         expect(generateToken).not.toHaveBeenCalled();
+        expect(auditAuthEvent).toHaveBeenCalledWith(
+            'email_code_verification_failed',
+            expect.objectContaining({
+                subjectHash: 'hash:member@example.test'
+            })
+        );
     });
 
     it('does not log email addresses while requesting a code', async () => {
@@ -180,6 +195,10 @@ describe('email login session cookie', () => {
         expect(response.headers.get('retry-after')).toBe('90');
         expect(authenticateUser).not.toHaveBeenCalled();
         expect(recordAuthSession).not.toHaveBeenCalled();
+        expect(auditAuthEvent).toHaveBeenCalledWith(
+            'email_code_verification_throttled',
+            expect.any(Object)
+        );
     });
 
     it('removes legacy localStorage credentials during signout', async () => {
@@ -200,6 +219,7 @@ describe('email login session cookie', () => {
             member: { _id: 'member', tags: ['deacon'] },
             session: { jti: 'session-a' }
         });
+        revokeAuthSession.mockResolvedValue(true);
 
         const response = await app.request('https://app.example.test/signout', {
             headers: { cookie: 'actsix=signed-token' }
@@ -207,5 +227,9 @@ describe('email login session cookie', () => {
 
         expect(response.status).toBe(200);
         expect(revokeAuthSession).toHaveBeenCalledWith('session-a');
+        expect(auditAuthEvent).toHaveBeenCalledWith(
+            'auth_session_revoked',
+            expect.objectContaining({ scope: 'current_session' })
+        );
     });
 });

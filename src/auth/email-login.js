@@ -8,6 +8,7 @@ import {
   requestClientIdentifier
 } from './auth-rate-limit.js';
 import { normalizeEmailAddress } from './email-normalization.js';
+import { auditAuthEvent, authAuditFingerprint } from './auth-audit.js';
 
 const publicLoginHelpAssetPattern = /^\/help\/(?:behaviors\/login\.md|images\/login-(?:email|code)-form(?:\.mobile)?\.png)$/;
 
@@ -117,17 +118,27 @@ export default function registerEmailLoginRoutes(app) {
 
   app.post('/email-validate', async (c) => {
     const logger = getLogger();
+    let email = '';
+    let clientIdentifier = requestClientIdentifier(c);
     try {
       const body = await c.req.json();
-      const email = normalizeEmailAddress(body.email);
+      email = normalizeEmailAddress(body.email);
       const validationCode = body.validationCode;
-      const rateLimit = await allowEmailCodeVerification(email, requestClientIdentifier(c));
+      const rateLimit = await allowEmailCodeVerification(email, clientIdentifier);
       if (!rateLimit.allowed) {
+        auditAuthEvent('email_code_verification_throttled', {
+          subjectHash: authAuditFingerprint(email),
+          clientHash: authAuditFingerprint(clientIdentifier)
+        });
         c.header('Retry-After', String(rateLimit.retryAfterSeconds));
         return c.text('Too many requests', 429);
       }
       const user = await authenticateUser(email, validationCode);
       if (!user) {
+        auditAuthEvent('email_code_verification_failed', {
+          subjectHash: authAuditFingerprint(email),
+          clientHash: authAuditFingerprint(clientIdentifier)
+        });
         return c.text('Invalid email or validation code', 401);
       }
       await clearValidationCodesForMemberId(user._id);
@@ -140,8 +151,18 @@ export default function registerEmailLoginRoutes(app) {
         sameSite: 'Lax',
         maxAge: 361 * 24 * 60 * 60
       });
+      auditAuthEvent('email_login_succeeded', {
+        memberId: user._id,
+        subjectHash: authAuditFingerprint(email),
+        clientHash: authAuditFingerprint(clientIdentifier)
+      });
       return c.json({ memberId: user._id });
-    } catch (error) {
+    } catch {
+      auditAuthEvent('email_code_verification_failed', {
+        subjectHash: authAuditFingerprint(email),
+        clientHash: authAuditFingerprint(clientIdentifier),
+        reason: 'server_error'
+      });
       logger.error('Error during email login');
       return c.text('Internal server error', 500);
     }
@@ -149,15 +170,25 @@ export default function registerEmailLoginRoutes(app) {
 
   app.post('/email-request-code', async (c) => {
     const logger = getLogger();
+    let email = '';
+    const clientIdentifier = requestClientIdentifier(c);
     try {
       const body = await c.req.json();
-      const email = normalizeEmailAddress(body.email);
+      email = normalizeEmailAddress(body.email);
 
-      const rateLimit = await allowEmailCodeRequest(email, requestClientIdentifier(c));
+      const rateLimit = await allowEmailCodeRequest(email, clientIdentifier);
       if (!rateLimit.allowed) {
+        auditAuthEvent('email_code_request_throttled', {
+          subjectHash: authAuditFingerprint(email),
+          clientHash: authAuditFingerprint(clientIdentifier)
+        });
         c.header('Retry-After', String(rateLimit.retryAfterSeconds));
         return c.text('Too many requests', 429);
       }
+      auditAuthEvent('email_code_requested', {
+        subjectHash: authAuditFingerprint(email),
+        clientHash: authAuditFingerprint(clientIdentifier)
+      });
       
       // first see if the email exists in the members collection
       const member = await findMemberByEmail(email);
@@ -168,6 +199,10 @@ export default function registerEmailLoginRoutes(app) {
       await generateAndSendValidationCode(member);
       return c.json({ message: 'If an eligible account exists, a validation code was sent' });
     } catch {
+      auditAuthEvent('email_code_request_failed', {
+        subjectHash: authAuditFingerprint(email),
+        clientHash: authAuditFingerprint(clientIdentifier)
+      });
       logger.error('Error requesting validation code');
       return c.text('Internal server error', 500);
     }
@@ -178,7 +213,14 @@ export default function registerEmailLoginRoutes(app) {
 
     if (c.req.sessionId) {
       try {
-        await revokeAuthSession(c.req.sessionId);
+        const revoked = await revokeAuthSession(c.req.sessionId);
+        if (revoked) {
+          auditAuthEvent('auth_session_revoked', {
+            memberId: c.req.memberId,
+            scope: 'current_session',
+            reason: 'signout'
+          });
+        }
       } catch (error) {
         logger.error(error, 'Error revoking active session during sign out');
         return c.text('Unable to sign out', 500);

@@ -5,8 +5,12 @@ import registerSessionRoutes from '../src/api/sessions.js';
 vi.mock('../src/auth/session-storage.js', () => ({
     revokeAllAuthSessions: vi.fn()
 }));
+vi.mock('../src/auth/auth-audit.js', () => ({
+    auditAuthEvent: vi.fn()
+}));
 
 import { revokeAllAuthSessions } from '../src/auth/session-storage.js';
+import { auditAuthEvent } from '../src/auth/auth-audit.js';
 
 describe('session API', () => {
     let app;
@@ -35,6 +39,10 @@ describe('session API', () => {
             sessionVersion: 12
         });
         expect(revokeAllAuthSessions).toHaveBeenCalledWith('member');
+        expect(auditAuthEvent).toHaveBeenCalledWith(
+            'auth_session_revoked',
+            expect.objectContaining({ memberId: 'member', scope: 'all_sessions' })
+        );
         expect(response.headers.get('set-cookie')).toContain('actsix=;');
     });
 
