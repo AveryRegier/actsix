@@ -57,11 +57,12 @@ describe('email login storage', () => {
     });
 
     it('relies on the server cookie and redirects after embedded login', async () => {
-        apiFetch.mockResolvedValue({ memberId: 'member' });
+        apiFetch.mockResolvedValue({ token: 'must-not-be-stored', memberId: 'member' });
         initializeEmailLoginForms();
         await elements.validationForm.onsubmit({ preventDefault() {} });
         expect(writes).toHaveLength(0);
         expect(localStorage.removeItem).toHaveBeenCalledWith('authToken');
+        expect(localStorage.setItem).toHaveBeenCalledTimes(1);
         expect(localStorage.setItem).toHaveBeenCalledWith('memberId', 'member');
         expect(pageWindow.location.href).toBe('/');
     });

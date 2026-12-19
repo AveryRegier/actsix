@@ -70,6 +70,7 @@ describe('email login session cookie', () => {
         const body = await response.text();
         expect(body).toContain("localStorage.removeItem('authToken')");
         expect(body).toContain("localStorage.removeItem('memberId')");
+        expect(body).toContain("sessionStorage.removeItem('actsix.siteNav')");
         expect(response.headers.get('set-cookie')).toContain('actsix=;');
     });
 });

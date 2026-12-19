@@ -9,7 +9,13 @@ describe('apiFetch authentication transport', () => {
 
     it('uses cookies without reading or sending a legacy localStorage bearer token', async () => {
         const getItem = vi.fn(() => 'legacy-token');
+        const cookie = vi.fn(() => 'actsix=legacy-token');
         vi.stubGlobal('localStorage', { getItem });
+        vi.stubGlobal('document', {
+            get cookie() {
+                return cookie();
+            }
+        });
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', {
             status: 200,
             headers: { 'Content-Type': 'application/json' }
@@ -20,6 +26,7 @@ describe('apiFetch authentication transport', () => {
         });
 
         expect(getItem).not.toHaveBeenCalled();
+        expect(cookie).not.toHaveBeenCalled();
         expect(fetch).toHaveBeenCalledWith('/api/session', {
             credentials: 'include',
             headers: { 'X-Request-Id': 'request-id' }

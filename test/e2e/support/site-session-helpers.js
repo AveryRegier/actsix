@@ -58,6 +58,7 @@ async function authenticateAsPrincipal(page, role, principal) {
       path: '/',
       secure: E2E_ORIGIN.protocol === 'https:',
       sameSite: 'Lax',
+      httpOnly: true,
     },
   ]);
 

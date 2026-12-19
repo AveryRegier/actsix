@@ -79,8 +79,38 @@ test.describe('site-nav and redirect coverage', () => {
   test('members page signout link redirects back to login', async ({ page }) => {
     await authenticateAsRole(page, 'deacon');
 
+    const oldToken = (await page.context().cookies()).find(cookie => cookie.name === 'actsix')?.value;
+    const protectedRequests = [];
+    page.on('request', request => {
+      if (request.url().includes('/api/')) protectedRequests.push(request);
+    });
+
     await page.goto('/members.html');
+    expect(await page.evaluate(() => document.cookie.includes('actsix='))).toBe(false);
+    await page.evaluate(() => {
+      localStorage.setItem('authToken', 'legacy-token');
+      localStorage.setItem('memberId', 'legacy-member');
+      sessionStorage.setItem('actsix.siteNav', 'legacy-nav');
+    });
+
+    expect(protectedRequests.length).toBeGreaterThan(0);
+    for (const request of protectedRequests) {
+      expect((await request.allHeaders()).authorization).toBeUndefined();
+    }
+
     await page.locator('a.signout-link').first().click();
+    await expect(page).toHaveURL(/email-login\.html/);
+
+    expect(await page.evaluate(() => ({
+      authToken: localStorage.getItem('authToken'),
+      siteNav: sessionStorage.getItem('actsix.siteNav')
+    }))).toEqual({
+      authToken: null,
+      siteNav: null
+    });
+
+    await page.evaluate(token => localStorage.setItem('authToken', token), oldToken);
+    await page.goto('/members.html');
     await expect(page).toHaveURL(/email-login\.html/);
   });
 });
