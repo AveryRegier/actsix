@@ -45,6 +45,7 @@
     "index:event-calendar": "node scripts/event-calendar-index.js",
     "index:event-signups": "node scripts/event-signups-index.js",
     "index:auth-sessions": "node scripts/auth-sessions-index.js",
+    "index:email-validation-codes": "node scripts/email-validation-codes-index.js",
     "migrate:locations": "node scripts/migrate-locations.js",
     "dist": "node scripts/dist.cjs",
     "deploy": "node scripts/deploy-cloudformation.js",

@@ -1,9 +1,14 @@
 
 import jwt from 'jsonwebtoken';
 import { randomInt, randomUUID } from 'node:crypto';
-import { safeCollectionFind, safeCollectionUpdate } from '../util/helpers.js';
+import { safeCollectionFind } from '../util/helpers.js';
 import { getLogger } from '../util/logger.js';
 import { sendEmail } from '../util/email.js';
+import {
+    clearValidationCodesForMemberId as clearStoredValidationCodesForMemberId,
+    findValidationCodeRecord,
+    storeValidationCode as storeProtectedValidationCode
+} from './email-validation-storage.js';
 
 const VALIDATION_CODE_TTL_MINUTES = 15;
 const VALIDATION_CODE_TTL_MS = VALIDATION_CODE_TTL_MINUTES * 60 * 1000;
@@ -13,12 +18,12 @@ export function generateValidationCode() {
     return randomInt(100000, 1000000).toString();
 }
 
-export function generateAndSendValidationCode(member) {
+export async function generateAndSendValidationCode(member) {
     const code = generateValidationCode();
     
     // Store the code with an expiration time.
     const codeExpiresAt = Date.now() + VALIDATION_CODE_TTL_MS;
-    storeValidationCode(member, code, codeExpiresAt);
+    await storeValidationCode(member, code, codeExpiresAt);
     
     // Send the code via email in a way that will trigger phones to automatically add it to SMS verification code suggestions
     // Build an email subject and body that maximize the chance phones will offer the code for AutoFill.
@@ -94,28 +99,11 @@ export function verifyToken(token) {
 }
 
 export async function storeValidationCode(member, code, expiresAt) {
-    member.validationCodes = member.validationCodes?.filter(vc => vc.expiresAt > Date.now()) ?? [];
-    member.validationCodes.push({ code, expiresAt });
-    // This update only affects validation codes (login flow) and should NOT invalidate the reports cache
-    await safeCollectionUpdate(
-        'members',
-        { _id: member._id },
-        { $set: { validationCodes: member.validationCodes } },
-        { skipCacheInvalidation: true }
-    );
+    await storeProtectedValidationCode(member, code, expiresAt);
 }
 
 export async function clearValidationCodesForMemberId(memberId) {
-    if (!memberId || memberId === 'script-generator') {
-        return;
-    }
-
-    await safeCollectionUpdate(
-        'members',
-        { _id: memberId },
-        { $set: { validationCodes: [] } },
-        { skipCacheInvalidation: true }
-    );
+    return clearStoredValidationCodesForMemberId(memberId);
 }
 
 export async function authenticateUser(email, validationCode) {
@@ -126,8 +114,8 @@ export async function authenticateUser(email, validationCode) {
     if (member.tags?.includes('deceased')) {
         return null;
     }
-    const expiration = member.validationCodes?.find(vc => vc.code === validationCode)?.expiresAt;
-    if(!expiration || expiration < Date.now()) {
+    const codeRecord = await findValidationCodeRecord(member._id, validationCode);
+    if (!codeRecord || !Number.isFinite(codeRecord.expiresAt) || codeRecord.expiresAt < Date.now()) {
         return null;
     }
     return member;

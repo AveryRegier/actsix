@@ -5,6 +5,11 @@ vi.mock('../src/util/helpers.js', () => ({
     safeCollectionFind,
     safeCollectionUpdate: vi.fn()
 }));
+vi.mock('../src/auth/email-validation-storage.js', () => ({
+    clearValidationCodesForMemberId: vi.fn(),
+    findValidationCodeRecord: vi.fn(),
+    storeValidationCode: vi.fn()
+}));
 
 import { authenticateUser } from '../src/auth/auth.js';
 
