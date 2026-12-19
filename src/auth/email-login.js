@@ -7,6 +7,7 @@ import {
   allowEmailCodeVerification,
   requestClientIdentifier
 } from './auth-rate-limit.js';
+import { normalizeEmailAddress } from './email-normalization.js';
 
 const publicLoginHelpAssetPattern = /^\/help\/(?:behaviors\/login\.md|images\/login-(?:email|code)-form(?:\.mobile)?\.png)$/;
 
@@ -117,7 +118,9 @@ export default function registerEmailLoginRoutes(app) {
   app.post('/email-validate', async (c) => {
     const logger = getLogger();
     try {
-      const { email, validationCode } = await c.req.json();
+      const body = await c.req.json();
+      const email = normalizeEmailAddress(body.email);
+      const validationCode = body.validationCode;
       const rateLimit = await allowEmailCodeVerification(email, requestClientIdentifier(c));
       if (!rateLimit.allowed) {
         c.header('Retry-After', String(rateLimit.retryAfterSeconds));
@@ -147,7 +150,8 @@ export default function registerEmailLoginRoutes(app) {
   app.post('/email-request-code', async (c) => {
     const logger = getLogger();
     try {
-      const { email } = await c.req.json();
+      const body = await c.req.json();
+      const email = normalizeEmailAddress(body.email);
 
       const rateLimit = await allowEmailCodeRequest(email, requestClientIdentifier(c));
       if (!rateLimit.allowed) {

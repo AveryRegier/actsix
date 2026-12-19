@@ -5,6 +5,7 @@ import { verifyRole } from '../auth/auth.js';
 import { tags } from '../util/tags.js';
 import { normalizeSupportLinks } from '../util/support-links.js';
 import { sessionVersionAfterTagChange } from '../auth/session-storage.js';
+import { normalizeEmailAddress } from '../auth/email-normalization.js';
 
 function validationErrorResponse(c, message, statusCode = 400) {
   throw new ApiError(message, statusCode);
@@ -148,6 +149,9 @@ export default function registerMemberRoutes(app) {
   app.post('/api/members', async (c) => {
     try {
       const body = await c.req.json();
+      if (Object.prototype.hasOwnProperty.call(body, 'email')) {
+        body.email = normalizeEmailAddress(body.email);
+      }
       getLogger().info({ body, memberId: c.req.memberId, role: c.req.role }, 'POST /api/members request');
       let householdId = body.householdId;
       if (!householdId) {
@@ -268,6 +272,9 @@ export default function registerMemberRoutes(app) {
     try {
       const memberId = c.req.param('id');
       const body = await c.req.json();
+      if (Object.prototype.hasOwnProperty.call(body, 'email')) {
+        body.email = normalizeEmailAddress(body.email);
+      }
 
       const requiredFields = ['firstName', 'lastName', 'relationship', 'gender'];
       for (const field of requiredFields) {

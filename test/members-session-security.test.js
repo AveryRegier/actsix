@@ -11,6 +11,7 @@ const existingMember = vi.hoisted(() => ({
     sessionVersion: 4
 }));
 const safeCollectionUpdate = vi.hoisted(() => vi.fn());
+const safeCollectionInsert = vi.hoisted(() => vi.fn());
 
 vi.mock('../src/util/helpers.js', () => ({
     safeCollectionFind: vi.fn(async (collectionName) => {
@@ -18,7 +19,7 @@ vi.mock('../src/util/helpers.js', () => ({
         return [];
     }),
     safeCollectionFindOne: vi.fn(),
-    safeCollectionInsert: vi.fn(),
+    safeCollectionInsert,
     safeCollectionUpdate
 }));
 
@@ -35,7 +36,7 @@ function appForRole(role) {
     return app;
 }
 
-function updateRequest(app, tags) {
+function updateRequest(app, tags, email) {
     return app.request('https://app.example.test/api/members/member', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
@@ -44,7 +45,8 @@ function updateRequest(app, tags) {
             lastName: 'Member',
             relationship: 'head',
             gender: 'female',
-            tags
+            tags,
+            ...(email === undefined ? {} : { email })
         })
     });
 }
@@ -53,6 +55,8 @@ describe('member security tag session invalidation', () => {
     beforeEach(() => {
         safeCollectionUpdate.mockReset();
         safeCollectionUpdate.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
+        safeCollectionInsert.mockReset();
+        safeCollectionInsert.mockResolvedValue({ insertedId: 'new-member' });
     });
 
     it('bumps session version when a privileged tag is changed', async () => {
@@ -89,5 +93,32 @@ describe('member security tag session invalidation', () => {
         const update = safeCollectionUpdate.mock.calls[0][2].$set;
         expect(update.tags).toEqual(['deacon', 'member']);
         expect(update.sessionVersion).toBe(4);
+    });
+
+    it('normalizes email addresses on member create and update', async () => {
+        const app = appForRole('deacon');
+        const createResponse = await app.request('https://app.example.test/api/members', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+                householdId: 'household',
+                firstName: 'Ada',
+                lastName: 'Member',
+                relationship: 'head',
+                gender: 'female',
+                email: '  Ada@Example.Test '
+            })
+        });
+
+        expect(createResponse.status).toBe(200);
+        expect(safeCollectionInsert.mock.calls.at(-1)[1].email).toBe('ada@example.test');
+
+        const updateResponse = await updateRequest(
+            app,
+            ['deacon', 'member'],
+            '  ADA@EXAMPLE.TEST '
+        );
+        expect(updateResponse.status).toBe(200);
+        expect(safeCollectionUpdate.mock.calls.at(-1)[2].$set.email).toBe('ada@example.test');
     });
 });

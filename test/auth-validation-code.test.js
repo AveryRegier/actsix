@@ -10,6 +10,7 @@ vi.mock('node:crypto', async importOriginal => {
     };
 });
 
+import { normalizeEmailAddress } from '../src/auth/email-normalization.js';
 import { generateValidationCode } from '../src/auth/auth.js';
 
 describe('validation code generation', () => {
@@ -22,5 +23,10 @@ describe('validation code generation', () => {
         expect(generateValidationCode()).toBe('999999');
         expect(randomInt).toHaveBeenNthCalledWith(1, 100000, 1000000);
         expect(randomInt).toHaveBeenNthCalledWith(2, 100000, 1000000);
+    });
+
+    it('normalizes valid email strings and rejects non-strings', () => {
+        expect(normalizeEmailAddress('  Member@Example.Test ')).toBe('member@example.test');
+        expect(normalizeEmailAddress(null)).toBe('');
     });
 });

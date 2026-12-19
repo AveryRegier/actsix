@@ -64,11 +64,12 @@ describe('email login session cookie', () => {
         const response = await app.request('https://app.example.test/email-validate', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: 'member@example.test', validationCode: '123456' })
+            body: JSON.stringify({ email: '  Member@Example.Test ', validationCode: '123456' })
         });
 
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual({ memberId: 'member' });
+        expect(authenticateUser).toHaveBeenCalledWith('member@example.test', '123456');
         expect(clearValidationCodesForMemberId).toHaveBeenCalledWith('member');
         expect(generateToken).toHaveBeenCalledWith({ _id: 'member' });
         expect(recordAuthSession).toHaveBeenCalledWith('signed-token', 'email');

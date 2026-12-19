@@ -9,6 +9,7 @@ import {
     consumeValidationCode,
     storeValidationCode as storeProtectedValidationCode
 } from './email-validation-storage.js';
+import { normalizeEmailAddress } from './email-normalization.js';
 
 const VALIDATION_CODE_TTL_MINUTES = 15;
 const VALIDATION_CODE_TTL_MS = VALIDATION_CODE_TTL_MINUTES * 60 * 1000;
@@ -53,8 +54,11 @@ export async function generateAndSendValidationCode(member) {
 }
 
 export async function findMemberByEmail(email) {
-    email = email.toLowerCase().trim();
-    return (await safeCollectionFind("members", { email }))?.[0] || null;
+    const normalizedEmail = normalizeEmailAddress(email);
+    if (!normalizedEmail) {
+        return null;
+    }
+    return (await safeCollectionFind("members", { email: normalizedEmail }))?.[0] || null;
 }
 
 export function roleForTags(tags = []) {

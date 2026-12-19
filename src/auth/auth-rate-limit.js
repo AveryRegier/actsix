@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { db } from '../util/sengoClient.js';
+import { normalizeEmailAddress } from './email-normalization.js';
 
 export const AUTH_RATE_LIMIT_COLLECTION = 'auth_rate_limits';
 const DEFAULT_REQUEST_WINDOW_MS = 15 * 60 * 1000;
@@ -158,7 +159,7 @@ export async function allowEmailCodeRequest(email, clientIdentifier, options = {
 
     const emailResult = await claimRateLimit(
         'email-code-request-address',
-        String(email || '').trim().toLowerCase(),
+        normalizeEmailAddress(email),
         requestEmailLimit,
         options
     );
@@ -191,7 +192,7 @@ export async function allowEmailCodeVerification(email, clientIdentifier, option
 
     const emailResult = await claimRateLimit(
         'email-code-verify-address',
-        String(email || '').trim().toLowerCase(),
+        normalizeEmailAddress(email),
         verifyEmailLimit,
         options
     );
