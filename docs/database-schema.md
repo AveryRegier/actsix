@@ -149,3 +149,6 @@ Since sengo provides searchability, these fields should be indexed:
 - `members`: firstName, lastName, householdId, gender, tags, relationship
 - `contacts`: memberId, deaconMemberId, contactDate
 - `assignments`: deaconMemberId, householdId, isActive
+- `event_types`: eventType, isActive
+- `event_calendar`: serviceDate; compound eventType + serviceDate
+- `event_signups`: calendarId, memberId, eventId; compounds for calendarId + isAvailable + memberId and eventId + isAvailable + memberId

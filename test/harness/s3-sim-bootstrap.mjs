@@ -104,7 +104,7 @@ async function initializeSimulatorIndexes() {
       { keys: { isActive: 1 } },
     ],
     event_calendar: [
-      { keys: { date: 1 } },
+      { keys: { serviceDate: 1 } },
       { keys: { eventType: 1, serviceDate: 1 } },
     ],
     event_signups: [

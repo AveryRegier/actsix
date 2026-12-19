@@ -1602,33 +1602,37 @@ export default function registerEventRoutes(app) {
       const eventIds = futureEvents.map(e => e._id);
       const eventTypes = [...new Set(futureEvents.map(e => e.eventType).filter(Boolean))];
 
-      const [eventTypeConfigs, memberSignups] = await Promise.all([
+      const [eventTypeConfigs, futureSignups] = await Promise.all([
         safeCollectionFind('event_types', { eventType: { $in: eventTypes } }, { throwOnError: true }),
-        safeCollectionFind('event_signups', { memberId, calendarId: { $in: eventIds } }, { throwOnError: true })
+        safeCollectionFind('event_signups', { calendarId: { $in: eventIds } }, { throwOnError: true })
       ]);
 
       const definitionsByEventType = new Map(eventTypeConfigs.map(def => [def.eventType, def]));
-      const signupsByCalendarId = new Map(memberSignups.map(signup => [signup.calendarId, signup]));
-      const statusByEventId = new Map();
-      for (let i = 0; i < futureEvents.length; i += 4) {
-        const statusPairs = await Promise.all(futureEvents.slice(i, i + 4).map(async event => {
-          const signups = await safeCollectionFind('event_signups', { calendarId: event._id }, { throwOnError: true });
-          return [event._id, getEventStatusFromCalendarDoc(event, signups)];
-        }));
-        for (const [eventId, status] of statusPairs) statusByEventId.set(eventId, status);
+      const signupByMemberAndCalendar = new Map();
+      const signupsByCalendarId = new Map();
+      for (const signup of futureSignups) {
+        if (!signupsByCalendarId.has(signup.calendarId)) {
+          signupsByCalendarId.set(signup.calendarId, []);
+        }
+        signupsByCalendarId.get(signup.calendarId).push(signup);
+        if (signup.memberId === memberId) {
+          signupByMemberAndCalendar.set(signup.calendarId, signup);
+        }
       }
 
       // 4. Combine the data
       const results = [];
       for (const event of futureEvents) {
         const definition = definitionsByEventType.get(event.eventType);
-        const signup = signupsByCalendarId.get(event._id);
 
         // Each event becomes an entry, enhanced with signup info
         results.push({
-          event: { ...event, status: statusByEventId.get(event._id) },
+          event: {
+            ...event,
+            status: getEventStatusFromCalendarDoc(event, signupsByCalendarId.get(event._id) || [])
+          },
           definition,
-          signup: signup || null // Include the member's signup if it exists
+          signup: signupByMemberAndCalendar.get(event._id) || null
         });
       }
 

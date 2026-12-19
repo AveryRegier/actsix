@@ -3,8 +3,9 @@ import { getLogger } from './logger.js';
 
 export async function safeCollectionFind(collectionName, query = {}, options = {}) {
   try {
+    const { throwOnError, ...findOptions } = options;
     const collection = db.collection(collectionName);
-    const result = await collection.find(query).toArray();
+    const result = await collection.find(query, findOptions).toArray();
     return result || [];
   } catch (error) {
     getLogger().error(error, `Error accessing collection ${collectionName}:`);

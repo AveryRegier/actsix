@@ -41,6 +41,8 @@
     "generate": "node scripts/generate_data.cjs",
     "seed:event-types": "node scripts/seed-event-types.js",
     "seed:event-types:dry": "node scripts/seed-event-types.js --dry-run",
+    "index:event-calendar": "node scripts/event-calendar-index.js",
+    "index:event-signups": "node scripts/event-signups-index.js",
     "migrate:locations": "node scripts/migrate-locations.js",
     "dist": "node scripts/dist.cjs",
     "deploy": "node scripts/deploy-cloudformation.js",

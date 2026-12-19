@@ -12,7 +12,7 @@ import registerEventRoutes from './api/events.js'
 import registerEmailLoginRoutes from './auth/email-login.js'
 import { roleForTags } from './auth/auth.js'
 import registerContactFormRoutes from './form/contact-form.js'
-import { safeCollectionFind } from './util/helpers.js'
+import { safeCollectionFind, safeCollectionFindOne } from './util/helpers.js'
 import logger, {getLogger, follow, addContexts, addContext } from './util/logger.js';
 import { statSync } from 'fs'
 
@@ -133,10 +133,7 @@ async function getEventsNavVisibility(role) {
   }
 
   try {
-    const [eventTypes, calendarEntries] = await Promise.all([
-      safeCollectionFind('event_types', { isActive: true }),
-      safeCollectionFind('event_calendar')
-    ])
+    const eventTypes = await safeCollectionFind('event_types', { isActive: true })
 
     const todayIsoDate = new Date().toISOString().split('T')[0]
     const activeEventTypes = Array.isArray(eventTypes) ? eventTypes : []
@@ -152,12 +149,13 @@ async function getEventsNavVisibility(role) {
       normalizeRoleList(typeDoc.assignmentRoles).includes(role)
     )
 
-    const hasFutureScheduledEvents = Array.isArray(calendarEntries)
-      && calendarEntries.some(entry => {
-        const entryDate = String(entry.serviceDate || '')
-        const entryType = String(entry.eventType || '').trim()
-        return entryDate > todayIsoDate && signUpEventTypes.has(entryType)
-      })
+    const futureScheduledEvent = signUpEventTypes.size > 0
+      ? await safeCollectionFindOne('event_calendar', {
+          eventType: { $in: Array.from(signUpEventTypes) },
+          serviceDate: { $gt: todayIsoDate }
+        })
+      : null
+    const hasFutureScheduledEvents = futureScheduledEvent !== null
 
     return {
       showSignUpsLink: signUpEventTypes.size > 0 && hasFutureScheduledEvents,

@@ -782,11 +782,11 @@ describe('events API routes', () => {
     expect(safeCollectionCount).not.toHaveBeenCalled();
     expect(safeCollectionFind.mock.calls.filter(([collectionName]) => collectionName === 'event_signups'))
       .toEqual(expect.arrayContaining([
-        ['event_signups', { calendarId: 'calendar-active' }, { throwOnError: true }]
+        ['event_signups', { calendarId: { $in: ['calendar-active'] } }, { throwOnError: true }]
       ]));
   });
 
-  test('member assignments count only assigned signups for each event with bounded reads', async () => {
+  test('member assignments count assigned signups with one indexed read', async () => {
     const { createApp } = await import('../src/api.js');
     const app = createApp();
     for (let i = 0; i < 6; i++) {
@@ -801,42 +801,24 @@ describe('events API routes', () => {
       { _id: 'missing-position', calendarId: 'calendar-0', memberId: 'member-2' },
       { _id: 'other', calendarId: 'calendar-1', memberId: 'member-1', assignedPositionId: 'P2' }
     );
-    const originalFind = safeCollectionFind.getMockImplementation();
-    let active = 0;
-    let maximumActive = 0;
-    safeCollectionFind.mockImplementation(async (collection, query, options) => {
-      if (collection !== 'event_signups' || typeof query.calendarId !== 'string') {
-        return originalFind(collection, query, options);
-      }
-      active++;
-      maximumActive = Math.max(maximumActive, active);
-      try {
-        await new Promise(resolve => setTimeout(resolve, 5));
-        return await originalFind(collection, query, options);
-      } finally {
-        active--;
-      }
+    safeCollectionFind.mockClear();
+    const response = await app.request('/api/member/assignments', {
+      headers: { 'x-api-key': 'test-generation-key' }
     });
-    try {
-      const response = await app.request('/api/member/assignments', {
-        headers: { 'x-api-key': 'test-generation-key' }
-      });
-      expect(response.status).toBe(200);
-      const result = await response.json();
-      expect(result).toHaveLength(6);
-      expect(result[0].signup._id).toBe('assigned');
-      expect(result[0].event.status).toMatchObject({
-        color: 'yellow', filledCount: 1, criticalFilledCount: 1, openCount: 1
-      });
-      expect(result[1].event.status).toMatchObject({
-        color: 'red', filledCount: 1, criticalFilledCount: 0
-      });
-      expect(result[2].event.status.filledCount).toBe(0);
-      expect(maximumActive).toBeGreaterThan(1);
-      expect(maximumActive).toBeLessThanOrEqual(4);
-    } finally {
-      safeCollectionFind.mockImplementation(originalFind);
-    }
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result).toHaveLength(6);
+    expect(result[0].signup._id).toBe('assigned');
+    expect(result[0].event.status).toMatchObject({
+      color: 'yellow', filledCount: 1, criticalFilledCount: 1, openCount: 1
+    });
+    expect(result[1].event.status).toMatchObject({
+      color: 'red', filledCount: 1, criticalFilledCount: 0
+    });
+    expect(result[2].event.status.filledCount).toBe(0);
+    expect(safeCollectionFind.mock.calls.filter(
+      ([collectionName]) => collectionName === 'event_signups'
+    )).toHaveLength(1);
   });
 
   test('member assignments reports signup read errors instead of empty status', async () => {
@@ -846,7 +828,9 @@ describe('events API routes', () => {
     });
     const originalFind = safeCollectionFind.getMockImplementation();
     safeCollectionFind.mockImplementation(async (collection, query, options) => {
-      if (collection === 'event_signups' && query.calendarId === 'calendar-error') {
+      if (collection === 'event_signups'
+        && Array.isArray(query.calendarId?.$in)
+        && query.calendarId.$in.includes('calendar-error')) {
         throw new Error('signup read failed');
       }
       return originalFind(collection, query, options);
