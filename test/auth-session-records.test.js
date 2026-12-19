@@ -10,6 +10,11 @@ import {
     validateAuthSession
 } from '../src/auth/session-storage.js';
 
+vi.mock('../src/auth/auth-revocation-marker.js', () => ({
+    bumpAuthRevocationMarker: vi.fn(),
+    refreshAuthRevocationMarker: vi.fn(() => null)
+}));
+
 const require = createRequire(import.meta.url);
 const { SengoClient } = require('sengo');
 const sengoRequire = createRequire(require.resolve('sengo'));

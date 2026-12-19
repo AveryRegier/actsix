@@ -129,8 +129,9 @@ Required / commonly used environment variables
 - `GMAIL_APP_PASSWORD` — app password for the Gmail account used to send mail
 - `GENERATION_API_KEY` — API key for optional content-generation features
 - `AUTH_SESSION_CACHE_MAX_ENTRIES` — maximum local validated-session cache entries (default: `256`)
+- `AUTH_REVOCATION_CHECK_INTERVAL_MS` — cross-process revocation marker `HeadObject` interval (default: `60000`)
 
-Valid sessions remain cached for the life of the Node/Lambda instance, until session expiry, explicit eviction, or cache-capacity eviction. Revocations invalidate matching entries immediately in the process that performs the revocation. Other warm Lambda instances may retain the cached identity until they recycle.
+Valid sessions remain cached for the life of the Node/Lambda instance, until session expiry, explicit eviction, or cache-capacity eviction. Revocations invalidate matching entries immediately in the process that performs the revocation. Other warm Lambda instances perform one `HeadObject` check on a shared revocation marker once per minute and clear cached identities when the marker changes.
 
 Notes
 

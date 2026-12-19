@@ -1,6 +1,10 @@
 import { db } from '../util/sengoClient.js';
 import jwt from 'jsonwebtoken';
 import { safeCollectionFindOne, safeCollectionUpdate } from '../util/helpers.js';
+import {
+    bumpAuthRevocationMarker,
+    refreshAuthRevocationMarker
+} from './auth-revocation-marker.js';
 
 export const AUTH_SESSION_COLLECTION = 'auth_sessions';
 const JTI_INDEX_KEYS = { jti: 1 };
@@ -149,6 +153,14 @@ export async function validateAuthSession(decoded, {
         return null;
     }
 
+    const markerRefresh = refreshAuthRevocationMarker({
+        now,
+        onChanged: clearAuthSessionCache
+    });
+    if (markerRefresh) {
+        await markerRefresh;
+    }
+
     const cached = cachedValidation(decoded, now);
     if (cached) {
         return cached;
@@ -194,6 +206,7 @@ export async function revokeAuthSession(jti, revokedReason = 'signout', collecti
     const revoked = result?.matchedCount === 1;
     if (revoked) {
         invalidateAuthSessionCache(jti);
+        await bumpAuthRevocationMarker();
     }
     return revoked;
 }
@@ -250,5 +263,6 @@ export async function revokeAllAuthSessions(memberId, {
         throw new Error(`Could not revoke sessions for member ${memberId}.`);
     }
     invalidateMemberAuthSessionCache(memberId);
+    await bumpAuthRevocationMarker();
     return nextVersion;
 }

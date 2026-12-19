@@ -22,6 +22,10 @@ vi.mock('../src/util/helpers.js', () => ({
     safeCollectionInsert,
     safeCollectionUpdate
 }));
+vi.mock('../src/auth/auth-revocation-marker.js', () => ({
+    bumpAuthRevocationMarker: vi.fn(),
+    refreshAuthRevocationMarker: vi.fn(() => null)
+}));
 
 import registerMemberRoutes from '../src/api/members.js';
 import {

@@ -8,6 +8,7 @@ import {
   invalidateMemberAuthSessionCache,
   sessionVersionAfterTagChange
 } from '../auth/session-storage.js';
+import { bumpAuthRevocationMarker } from '../auth/auth-revocation-marker.js';
 import { normalizeEmailAddress } from '../auth/email-normalization.js';
 
 function validationErrorResponse(c, message, statusCode = 400) {
@@ -382,6 +383,7 @@ export default function registerMemberRoutes(app) {
 
       if (updateData.sessionVersion !== existingMember.sessionVersion) {
         invalidateMemberAuthSessionCache(memberId);
+        await bumpAuthRevocationMarker();
       }
 
       return c.json({ message: 'Member updated successfully', member: updateData });
