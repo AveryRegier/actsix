@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import jwt from 'jsonwebtoken';
 import { S3BucketSimulator } from './harness/s3-bucket-simulator.js';
-import { recordAuthSession, revokeAuthSession, validateAuthSession } from '../src/auth/session-storage.js';
+import { recordAuthSession, revokeAllAuthSessions, revokeAuthSession, validateAuthSession } from '../src/auth/session-storage.js';
 
 const require = createRequire(import.meta.url);
 const { SengoClient } = require('sengo');
@@ -154,6 +154,52 @@ describe('auth session records', () => {
             expect(await validateAuthSession(jwt.decode(second), { collection, findMember })).toMatchObject({
                 session: { jti: 'session-b' }
             });
+        } finally {
+            await client.close();
+        }
+    });
+
+    it('revoking all member sessions rejects every device without updating session records', async () => {
+        const simulator = new S3BucketSimulator();
+        vi.spyOn(S3Client.prototype, 'send').mockImplementation(command => simulator.handleCommand(command));
+        const client = new SengoClient({ logger: { level: 'error' } });
+        const collection = client.db('auth-session-revoke-all-test').collection('auth_sessions');
+        let member = { _id: 'member', sessionVersion: 7 };
+        const first = jwt.sign(
+            { id: 'member', sessionVersion: 7 },
+            process.env.JWT_SECRET,
+            { expiresIn: '1h', jwtid: 'session-a' }
+        );
+        const second = jwt.sign(
+            { id: 'member', sessionVersion: 7 },
+            process.env.JWT_SECRET,
+            { expiresIn: '1h', jwtid: 'session-b' }
+        );
+
+        try {
+            await recordAuthSession(first, 'email', collection);
+            await recordAuthSession(second, 'email', collection);
+            const updateMember = vi.fn(async (memberId, sessionVersion) => {
+                member = { _id: memberId, sessionVersion };
+                return { matchedCount: 1, modifiedCount: 1 };
+            });
+
+            const nextVersion = await revokeAllAuthSessions('member', {
+                findMember: async () => member,
+                updateMember
+            });
+
+            expect(nextVersion).toBeGreaterThan(7);
+            expect(updateMember).toHaveBeenCalledOnce();
+            expect(await collection.countDocuments({ memberId: 'member' })).toBe(2);
+            expect(await validateAuthSession(jwt.decode(first), {
+                collection,
+                findMember: async () => member
+            })).toBeNull();
+            expect(await validateAuthSession(jwt.decode(second), {
+                collection,
+                findMember: async () => member
+            })).toBeNull();
         } finally {
             await client.close();
         }

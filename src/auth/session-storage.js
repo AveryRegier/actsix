@@ -1,6 +1,6 @@
 import { db } from '../util/sengoClient.js';
 import jwt from 'jsonwebtoken';
-import { safeCollectionFindOne } from '../util/helpers.js';
+import { safeCollectionFindOne, safeCollectionUpdate } from '../util/helpers.js';
 
 export const AUTH_SESSION_COLLECTION = 'auth_sessions';
 const JTI_INDEX_KEYS = { jti: 1 };
@@ -89,9 +89,7 @@ export async function validateAuthSession(decoded, {
     }
 
     const member = await findMember(decoded.id);
-    const memberSessionVersion = Number.isInteger(member?.sessionVersion) && member.sessionVersion >= 0
-        ? member.sessionVersion
-        : 0;
+    const memberSessionVersion = currentSessionVersion(member);
     if (!member || memberSessionVersion !== decoded.sessionVersion) {
         return null;
     }
@@ -114,4 +112,33 @@ export async function revokeAuthSession(jti, revokedReason = 'signout', collecti
         }
     );
     return result?.matchedCount === 1;
+}
+
+export function currentSessionVersion(member) {
+    return Number.isInteger(member?.sessionVersion) && member.sessionVersion >= 0
+        ? member.sessionVersion
+        : 0;
+}
+
+export async function revokeAllAuthSessions(memberId, {
+    findMember = id => safeCollectionFindOne('members', { _id: id }),
+    updateMember = (id, sessionVersion) => safeCollectionUpdate(
+        'members',
+        { _id: id },
+        { $set: { sessionVersion } },
+        { skipCacheInvalidation: true }
+    )
+} = {}) {
+    const member = await findMember(memberId);
+    if (!member) {
+        throw new Error(`Cannot revoke sessions for missing member ${memberId}.`);
+    }
+
+    const currentVersion = currentSessionVersion(member);
+    const nextVersion = Math.max(Date.now(), currentVersion + 1);
+    const result = await updateMember(memberId, nextVersion);
+    if (result?.matchedCount !== 1 && result?.modifiedCount !== 1) {
+        throw new Error(`Could not revoke sessions for member ${memberId}.`);
+    }
+    return nextVersion;
 }
