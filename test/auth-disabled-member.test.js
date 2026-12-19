@@ -7,7 +7,7 @@ vi.mock('../src/util/helpers.js', () => ({
 }));
 vi.mock('../src/auth/email-validation-storage.js', () => ({
     clearValidationCodesForMemberId: vi.fn(),
-    findValidationCodeRecord: vi.fn(),
+    consumeValidationCode: vi.fn(),
     storeValidationCode: vi.fn()
 }));
 

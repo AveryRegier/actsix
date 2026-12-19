@@ -6,7 +6,7 @@ import { getLogger } from '../util/logger.js';
 import { sendEmail } from '../util/email.js';
 import {
     clearValidationCodesForMemberId as clearStoredValidationCodesForMemberId,
-    findValidationCodeRecord,
+    consumeValidationCode,
     storeValidationCode as storeProtectedValidationCode
 } from './email-validation-storage.js';
 
@@ -114,8 +114,7 @@ export async function authenticateUser(email, validationCode) {
     if (member.tags?.includes('deceased')) {
         return null;
     }
-    const codeRecord = await findValidationCodeRecord(member._id, validationCode);
-    if (!codeRecord || !Number.isFinite(codeRecord.expiresAt) || codeRecord.expiresAt < Date.now()) {
+    if (!await consumeValidationCode(member._id, validationCode)) {
         return null;
     }
     return member;

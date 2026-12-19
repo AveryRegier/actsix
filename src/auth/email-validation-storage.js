@@ -100,6 +100,27 @@ export async function findValidationCodeRecord(memberId, code, {
     });
 }
 
+export async function consumeValidationCode(memberId, code, {
+    collection = getEmailValidationCodeCollection(),
+    now = Date.now()
+} = {}) {
+    const codeHash = hashValidationCode(memberId, code);
+    if (!codeHash) {
+        return false;
+    }
+
+    const result = await collection.updateOne(
+        {
+            memberId,
+            codeHash,
+            usedAt: null,
+            expiresAt: { $gt: now }
+        },
+        { $set: { usedAt: new Date(now).toISOString() } }
+    );
+    return result?.matchedCount === 1;
+}
+
 export async function clearValidationCodesForMemberId(memberId, {
     collection = getEmailValidationCodeCollection(),
     clearLegacy = async id => safeCollectionUpdate(

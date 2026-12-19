@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { S3BucketSimulator } from './harness/s3-bucket-simulator.js';
 import {
     clearValidationCodesForMemberId,
+    consumeValidationCode,
     ensureEmailValidationCodeIndexes,
     findValidationCodeRecord,
     storeValidationCode
@@ -96,6 +97,48 @@ describe('email validation code storage', () => {
                 { collection, clearLegacy: vi.fn() }
             )).toBe(2);
             expect(await collection.find({ memberId: 'member-a' }).toArray()).toEqual([]);
+        } finally {
+            await client.close();
+        }
+    });
+
+    it('atomically consumes unexpired codes once under concurrent verification', async () => {
+        const simulator = new S3BucketSimulator();
+        vi.spyOn(S3Client.prototype, 'send').mockImplementation(command => simulator.handleCommand(command));
+        const client = new SengoClient({ logger: { level: 'error' } });
+        const collection = client.db('email-code-consume-test').collection('email_validation_codes');
+        const now = Date.now();
+
+        try {
+            await storeValidationCode(
+                { _id: 'member-a' },
+                '123456',
+                now + 60_000,
+                { collection, clearLegacy: vi.fn() }
+            );
+
+            const attempts = await Promise.all([
+                consumeValidationCode('member-a', '123456', { collection, now }),
+                consumeValidationCode('member-a', '123456', { collection, now })
+            ]);
+            expect(attempts.sort()).toEqual([false, true]);
+            await expect(consumeValidationCode(
+                'member-a',
+                '123456',
+                { collection, now }
+            )).resolves.toBe(false);
+
+            await storeValidationCode(
+                { _id: 'member-a' },
+                '654321',
+                now - 1,
+                { collection, clearLegacy: vi.fn() }
+            );
+            await expect(consumeValidationCode(
+                'member-a',
+                '654321',
+                { collection, now }
+            )).resolves.toBe(false);
         } finally {
             await client.close();
         }
