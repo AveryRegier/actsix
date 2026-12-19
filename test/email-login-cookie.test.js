@@ -71,6 +71,7 @@ describe('email login session cookie', () => {
         expect(body).toContain("localStorage.removeItem('authToken')");
         expect(body).toContain("localStorage.removeItem('memberId')");
         expect(body).toContain("sessionStorage.removeItem('actsix.siteNav')");
+        expect(body).toContain("sessionStorage.removeItem('lastNavWasPost')");
         expect(response.headers.get('set-cookie')).toContain('actsix=;');
     });
 });

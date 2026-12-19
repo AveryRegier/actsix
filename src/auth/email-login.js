@@ -174,6 +174,7 @@ export default function registerEmailLoginRoutes(app) {
     try { localStorage.removeItem('authToken'); } catch (e) {}
     try { localStorage.removeItem('memberId'); } catch (e) {}
     try { sessionStorage.removeItem('actsix.siteNav'); } catch (e) {}
+    try { sessionStorage.removeItem('lastNavWasPost'); } catch (e) {}
     window.location.href = '/email-login.html';
   </script>
 </head>

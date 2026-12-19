@@ -91,6 +91,7 @@ test.describe('site-nav and redirect coverage', () => {
       localStorage.setItem('authToken', 'legacy-token');
       localStorage.setItem('memberId', 'legacy-member');
       sessionStorage.setItem('actsix.siteNav', 'legacy-nav');
+      sessionStorage.setItem('lastNavWasPost', 'true');
     });
 
     expect(protectedRequests.length).toBeGreaterThan(0);
@@ -103,10 +104,12 @@ test.describe('site-nav and redirect coverage', () => {
 
     expect(await page.evaluate(() => ({
       authToken: localStorage.getItem('authToken'),
-      siteNav: sessionStorage.getItem('actsix.siteNav')
+      siteNav: sessionStorage.getItem('actsix.siteNav'),
+      postNavigation: sessionStorage.getItem('lastNavWasPost')
     }))).toEqual({
       authToken: null,
-      siteNav: null
+      siteNav: null,
+      postNavigation: null
     });
 
     await page.evaluate(token => localStorage.setItem('authToken', token), oldToken);
