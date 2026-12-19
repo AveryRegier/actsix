@@ -45,6 +45,19 @@ describe('authentication revocation marker', () => {
         expect(onChanged).toHaveBeenCalledOnce();
     });
 
+    it('starts no timer or background work when requests stop', async () => {
+        const client = {
+            send: vi.fn(async () => ({ ETag: '"first"' }))
+        };
+        const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+        const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
+
+        await refreshAuthRevocationMarker({ client, now: 1_000 });
+
+        expect(setTimeoutSpy).not.toHaveBeenCalled();
+        expect(setIntervalSpy).not.toHaveBeenCalled();
+    });
+
     it('shares one in-flight marker check between concurrent requests', async () => {
         let release;
         const pending = new Promise(resolve => {

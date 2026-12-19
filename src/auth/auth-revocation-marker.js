@@ -14,7 +14,7 @@ const markerKey = 'auth/revocation-marker';
 const defaultClient = new S3Client({});
 let markerEtag;
 let markerInitialized = false;
-let nextCheckAt = 0;
+let lastCheckedAt = -Infinity;
 let markerCheckPromise;
 
 function positiveInteger(value, fallback) {
@@ -49,11 +49,10 @@ export function refreshAuthRevocationMarker({
     if (markerCheckPromise) {
         return markerCheckPromise;
     }
-    if (now < nextCheckAt) {
+    if (now - lastCheckedAt < checkIntervalMs()) {
         return null;
     }
 
-    nextCheckAt = now + checkIntervalMs();
     markerCheckPromise = (async () => {
         let currentEtag = null;
         try {
@@ -64,7 +63,6 @@ export function refreshAuthRevocationMarker({
             currentEtag = result.ETag || null;
         } catch (error) {
             if (!isMissingObjectError(error)) {
-                nextCheckAt = 0;
                 throw error;
             }
         }
@@ -72,6 +70,7 @@ export function refreshAuthRevocationMarker({
         const changed = markerInitialized && currentEtag !== markerEtag;
         markerEtag = currentEtag;
         markerInitialized = true;
+        lastCheckedAt = now;
         if (changed) {
             onChanged?.();
         }
@@ -95,12 +94,12 @@ export async function bumpAuthRevocationMarker({
     }));
     markerEtag = result.ETag || randomUUID();
     markerInitialized = true;
-    nextCheckAt = now + checkIntervalMs();
+    lastCheckedAt = now;
 }
 
 export function resetAuthRevocationMarker() {
     markerEtag = undefined;
     markerInitialized = false;
-    nextCheckAt = 0;
+    lastCheckedAt = -Infinity;
     markerCheckPromise = null;
 }
