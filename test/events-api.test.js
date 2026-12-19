@@ -323,7 +323,7 @@ describe('events API routes', () => {
 
     process.env.JWT_SECRET = process.env.JWT_SECRET || 'actsix-e2e-secret';
     const token = jwt.sign(
-      { id: 'member-1', email: 'ada@example.com', role: 'deacon' },
+      { id: 'member-1', email: 'ada@example.com', role: 'deacon', aud: 'actsix-server' },
       process.env.JWT_SECRET
     );
     const response = await app.request(`/api/events/${calendarId}/signup`, {
@@ -365,7 +365,7 @@ describe('events API routes', () => {
 
     process.env.JWT_SECRET = process.env.JWT_SECRET || 'actsix-e2e-secret';
     const token = jwt.sign(
-      { id: 'member-1', email: 'ada@example.com', role: 'deacon' },
+      { id: 'member-1', email: 'ada@example.com', role: 'deacon', aud: 'actsix-server' },
       process.env.JWT_SECRET
     );
     const toggleAvailability = isAvailable => app.request(`/api/events/${calendarId}/signup`, {
@@ -432,7 +432,7 @@ describe('events API routes', () => {
 
     process.env.JWT_SECRET = process.env.JWT_SECRET || 'actsix-e2e-secret';
     const token = jwt.sign(
-      { id: 'member-1', email: 'ada@example.com', role: 'deacon' },
+      { id: 'member-1', email: 'ada@example.com', role: 'deacon', aud: 'actsix-server' },
       process.env.JWT_SECRET
     );
     const response = await app.request(`/api/events/${calendarId}/signup`, {
@@ -491,7 +491,7 @@ describe('events API routes', () => {
 
     process.env.JWT_SECRET = process.env.JWT_SECRET || 'actsix-e2e-secret';
     const token = jwt.sign(
-      { id: 'member-1', email: 'ada@example.com', role: 'deacon' },
+      { id: 'member-1', email: 'ada@example.com', role: 'deacon', aud: 'actsix-server' },
       process.env.JWT_SECRET
     );
     const response = await app.request(`/api/events/${calendarId}/signup`, {

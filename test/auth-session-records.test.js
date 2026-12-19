@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import jwt from 'jsonwebtoken';
 import { S3BucketSimulator } from './harness/s3-bucket-simulator.js';
-import { recordAuthSession } from '../src/auth/session-storage.js';
+import { recordAuthSession, validateAuthSession } from '../src/auth/session-storage.js';
 
 const require = createRequire(import.meta.url);
 const { SengoClient } = require('sengo');
@@ -56,5 +56,75 @@ describe('auth session records', () => {
         await expect(recordAuthSession('not-a-token', 'email')).rejects.toThrow(
             'Cannot create session record from invalid token claims.'
         );
+    });
+
+    it('validates one device independently from another', async () => {
+        const simulator = new S3BucketSimulator();
+        vi.spyOn(S3Client.prototype, 'send').mockImplementation(command => simulator.handleCommand(command));
+        const client = new SengoClient({ logger: { level: 'error' } });
+        const collection = client.db('auth-session-validation-test').collection('auth_sessions');
+        const first = jwt.sign(
+            { id: 'member', sessionVersion: 3 },
+            process.env.JWT_SECRET,
+            { expiresIn: '1h', jwtid: 'session-a' }
+        );
+        const second = jwt.sign(
+            { id: 'member', sessionVersion: 3 },
+            process.env.JWT_SECRET,
+            { expiresIn: '1h', jwtid: 'session-b' }
+        );
+
+        try {
+            await recordAuthSession(first, 'email', collection);
+            await recordAuthSession(second, 'email', collection);
+            await collection.updateOne(
+                { jti: 'session-a' },
+                { $set: { revokedAt: new Date().toISOString(), revokedReason: 'signout' } }
+            );
+            const findMember = vi.fn(async memberId => ({
+                _id: memberId,
+                sessionVersion: 3,
+                tags: ['deacon']
+            }));
+
+            expect(await validateAuthSession(jwt.decode(first), { collection, findMember })).toBeNull();
+            expect(await validateAuthSession(jwt.decode(second), { collection, findMember })).toMatchObject({
+                member: { _id: 'member' },
+                session: { jti: 'session-b' }
+            });
+            expect(findMember).toHaveBeenCalledTimes(1);
+        } finally {
+            await client.close();
+        }
+    });
+
+    it('rejects stale member session versions and expired sessions', async () => {
+        const simulator = new S3BucketSimulator();
+        vi.spyOn(S3Client.prototype, 'send').mockImplementation(command => simulator.handleCommand(command));
+        const client = new SengoClient({ logger: { level: 'error' } });
+        const collection = client.db('auth-session-version-test').collection('auth_sessions');
+        const token = jwt.sign(
+            { id: 'member', sessionVersion: 1 },
+            process.env.JWT_SECRET,
+            { expiresIn: '1h', jwtid: 'session-a' }
+        );
+
+        try {
+            await recordAuthSession(token, 'email', collection);
+            expect(await validateAuthSession(jwt.decode(token), {
+                collection,
+                findMember: async () => ({ _id: 'member', sessionVersion: 2 })
+            })).toBeNull();
+
+            await collection.updateOne(
+                { jti: 'session-a' },
+                { $set: { expiresAt: Date.now() - 1 } }
+            );
+            const findMember = vi.fn(async () => ({ _id: 'member', sessionVersion: 1 }));
+            expect(await validateAuthSession(jwt.decode(token), { collection, findMember })).toBeNull();
+            expect(findMember).not.toHaveBeenCalled();
+        } finally {
+            await client.close();
+        }
     });
 });

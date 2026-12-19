@@ -1,7 +1,7 @@
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import { authenticateUser, clearValidationCodesForMemberId, findMemberByEmail, generateToken, generateAndSendValidationCode, verifyToken } from './auth.js';
+import { authenticateUser, clearValidationCodesForMemberId, findMemberByEmail, generateToken, generateAndSendValidationCode, roleForTags, verifyToken } from './auth.js';
 import { addContext, follow, getLogger } from '../util/logger.js';
-import { recordAuthSession } from './session-storage.js';
+import { recordAuthSession, validateAuthSession } from './session-storage.js';
 
 const publicLoginHelpAssetPattern = /^\/help\/(?:behaviors\/login\.md|images\/login-(?:email|code)-form(?:\.mobile)?\.png)$/;
 
@@ -14,8 +14,9 @@ export default function registerEmailLoginRoutes(app) {
             // extract user information from the cookies in the request
             const actsixCookie = getCookie(c, 'actsix');
             if (actsixCookie) {
-                const decoded = verifyToken(actsixCookie);  
-                if (decoded) {
+                const decoded = verifyToken(actsixCookie);
+                const authenticated = decoded ? await validateAuthSession(decoded) : null;
+                if (authenticated) {
                     if (!['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)) {
                         const origin = c.req.header('origin');
                         const sameOrigin = origin
@@ -28,7 +29,7 @@ export default function registerEmailLoginRoutes(app) {
                     }
                     // already logged in
                     c.req.memberId = addContext("memberId", decoded.id);
-                    c.req.role = addContext("role", decoded.role);
+                    c.req.role = addContext("role", roleForTags(authenticated.member.tags));
                     logger.info("already logged in, calling next");
                     return await next();
                 }
@@ -39,9 +40,14 @@ export default function registerEmailLoginRoutes(app) {
             if (authHeader.startsWith('Bearer ')) {
                 const token = authHeader.slice(7);
                 const decoded = verifyToken(token);
-                if (decoded) {
+                const authenticated = decoded ? await validateAuthSession(decoded) : null;
+                const isServerToken = decoded?.aud === 'actsix-server';
+                if (authenticated || isServerToken) {
                     c.req.memberId = addContext("memberId", decoded.id);
-                    c.req.role = addContext("role", decoded.role);
+                    c.req.role = addContext(
+                        "role",
+                        isServerToken ? decoded.role : roleForTags(authenticated.member.tags)
+                    );
                     logger.info("authenticated via Authorization header");
                     return await next();
                 }

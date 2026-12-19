@@ -1,5 +1,6 @@
 import { db } from '../util/sengoClient.js';
 import jwt from 'jsonwebtoken';
+import { safeCollectionFindOne } from '../util/helpers.js';
 
 export const AUTH_SESSION_COLLECTION = 'auth_sessions';
 const JTI_INDEX_KEYS = { jti: 1 };
@@ -64,4 +65,36 @@ export async function recordAuthSession(token, authMethod, collection = getAuthS
     });
 
     return decoded;
+}
+
+export async function validateAuthSession(decoded, {
+    collection = getAuthSessionCollection(),
+    findMember = memberId => safeCollectionFindOne('members', { _id: memberId })
+} = {}) {
+    if (!decoded
+        || typeof decoded.jti !== 'string'
+        || typeof decoded.id !== 'string'
+        || !Number.isInteger(decoded.sessionVersion)) {
+        return null;
+    }
+
+    const session = await collection.findOne({ jti: decoded.jti });
+    if (!session
+        || session.memberId !== decoded.id
+        || session.sessionVersion !== decoded.sessionVersion
+        || session.revokedAt !== null
+        || typeof session.expiresAt !== 'number'
+        || session.expiresAt <= Date.now()) {
+        return null;
+    }
+
+    const member = await findMember(decoded.id);
+    const memberSessionVersion = Number.isInteger(member?.sessionVersion) && member.sessionVersion >= 0
+        ? member.sessionVersion
+        : 0;
+    if (!member || memberSessionVersion !== decoded.sessionVersion) {
+        return null;
+    }
+
+    return { member, session };
 }

@@ -1,11 +1,7 @@
-import jwt from 'jsonwebtoken';
 import fs from 'fs';
 import path from 'path';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'actsix-e2e-secret';
-const E2E_PORT = Number(process.env.E2E_PORT || 3101);
-const E2E_BASE_URL = process.env.E2E_BASE_URL || `http://127.0.0.1:${E2E_PORT}`;
-const E2E_ORIGIN = new URL(E2E_BASE_URL);
+import { expect } from '@playwright/test';
+import { findLatestCodeForEmail } from '../../harness/fake-mailbox.js';
 
 const PRINCIPALS = {
   deacon: {
@@ -26,6 +22,11 @@ const PRINCIPALS = {
 };
 
 function principalForRole(role) {
+  const summaryPath = path.join(process.cwd(), 'test-results', 'e2e-summary-seed.json');
+  if (fs.existsSync(summaryPath)) {
+    const seeded = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
+    if (seeded[role]) return seeded[role];
+  }
   return PRINCIPALS[role] || PRINCIPALS.deacon;
 }
 
@@ -44,23 +45,22 @@ export async function authenticateAsSeededMember(page, role) {
 }
 
 async function authenticateAsPrincipal(page, role, principal) {
-  const token = jwt.sign(
-    { id: principal.memberId, email: principal.email, role },
-    JWT_SECRET,
-    { expiresIn: '8h' },
-  );
+  const acceptLoginDialog = dialog => dialog.accept();
+  page.on('dialog', acceptLoginDialog);
+  await page.goto('/email-login.html');
+  await page.locator('#email').fill(principal.email);
+  await page.locator('#emailLoginForm button[type="submit"]').click();
+  await expect(page.locator('#validationForm')).toBeVisible();
 
-  await page.context().addCookies([
-    {
-      name: 'actsix',
-      value: token,
-      domain: E2E_ORIGIN.hostname,
-      path: '/',
-      secure: E2E_ORIGIN.protocol === 'https:',
-      sameSite: 'Lax',
-      httpOnly: true,
-    },
-  ]);
+  await expect.poll(() => findLatestCodeForEmail(principal.email), {
+    timeout: 5_000
+  }).not.toBeNull();
+  const validationCode = findLatestCodeForEmail(principal.email);
+  await page.locator('#code').fill(validationCode);
+  await page.locator('#validationForm button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/$/);
+  page.off('dialog', acceptLoginDialog);
+  await page.evaluate(memberId => localStorage.setItem('memberId', memberId), principal.memberId);
 
   await page.addInitScript((memberId) => {
     try {

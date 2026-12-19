@@ -10,7 +10,8 @@ vi.mock('../src/auth/auth.js', () => ({
     verifyToken: vi.fn(() => null)
 }));
 vi.mock('../src/auth/session-storage.js', () => ({
-    recordAuthSession: vi.fn()
+    recordAuthSession: vi.fn(),
+    validateAuthSession: vi.fn(() => null)
 }));
 
 import { authenticateUser, generateToken } from '../src/auth/auth.js';

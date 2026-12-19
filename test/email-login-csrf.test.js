@@ -1,7 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Hono } from 'hono';
 import jwt from 'jsonwebtoken';
+import { vi } from 'vitest';
 import registerEmailLoginRoutes from '../src/auth/email-login.js';
+
+vi.mock('../src/auth/session-storage.js', () => ({
+    recordAuthSession: vi.fn(),
+    validateAuthSession: vi.fn(decoded => ({
+        member: { _id: decoded.id, tags: [decoded.role] },
+        session: { jti: decoded.jti }
+    }))
+}));
 
 describe('cookie-authenticated requests', () => {
     let app;
@@ -11,7 +20,11 @@ describe('cookie-authenticated requests', () => {
     beforeEach(() => {
         originalSecret = process.env.JWT_SECRET;
         process.env.JWT_SECRET = 'test-secret';
-        token = jwt.sign({ id: 'member', role: 'deacon' }, process.env.JWT_SECRET);
+        token = jwt.sign(
+            { id: 'member', role: 'deacon', sessionVersion: 0 },
+            process.env.JWT_SECRET,
+            { jwtid: 'member-session' }
+        );
         app = new Hono();
         registerEmailLoginRoutes(app);
         app.post('/protected', c => c.text('ok'));
@@ -42,9 +55,13 @@ describe('cookie-authenticated requests', () => {
     });
 
     it('preserves bearer-authenticated server-to-server writes', async () => {
+        const serverToken = jwt.sign(
+            { id: 'member', role: 'deacon', aud: 'actsix-server' },
+            process.env.JWT_SECRET
+        );
         const response = await app.request('https://app.example.test/protected', {
             method: 'POST',
-            headers: { authorization: `Bearer ${token}` }
+            headers: { authorization: `Bearer ${serverToken}` }
         });
         expect(response.status).toBe(200);
     });

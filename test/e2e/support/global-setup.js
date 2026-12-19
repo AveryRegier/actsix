@@ -104,7 +104,7 @@ function nextSundayIso() {
 async function seedCancellableEvents(post, staff) {
   const baseURL = process.env.E2E_BASE_URL || `http://127.0.0.1:${Number(process.env.E2E_PORT || 3101)}`;
   const token = jwt.sign(
-    { id: staff.memberId, email: staff.email, role: 'staff' },
+    { id: staff.memberId, email: staff.email, role: 'staff', aud: 'actsix-server' },
     process.env.JWT_SECRET || 'actsix-e2e-secret',
     { expiresIn: '1h' },
   );
