@@ -14,7 +14,10 @@ const requiredEnvironmentVariables = [
   'GENERATION_API_KEY',
   'JWT_SECRET',
   'GMAIL_APP_PASSWORD',
-  'GMAIL_FROM_ADDRESS'
+  'GMAIL_FROM_ADDRESS',
+  'EMAIL_VALIDATION_CODE_SECRET',
+  'AUTH_RATE_LIMIT_SECRET',
+  'AUTH_AUDIT_SECRET'
 ];
 
 function runAws(args, { captureOutput = false } = {}) {
@@ -148,6 +151,9 @@ async function deploy() {
     `CustomDomainCertificateArn=${process.env.CUSTOM_DOMAIN_CERT_ARN || ''}`,
     `GENERATIONAPIKEY=${process.env.GENERATION_API_KEY}`,
     `JWTSECRET=${process.env.JWT_SECRET}`,
+    `EmailValidationCodeSecret=${process.env.EMAIL_VALIDATION_CODE_SECRET}`,
+    `AuthRateLimitSecret=${process.env.AUTH_RATE_LIMIT_SECRET}`,
+    `AuthAuditSecret=${process.env.AUTH_AUDIT_SECRET}`,
     `GMAILAPPPASSWORD=${process.env.GMAIL_APP_PASSWORD}`,
     `GMAILFROMADDRESS=${process.env.GMAIL_FROM_ADDRESS}`
   ];

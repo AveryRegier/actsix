@@ -59,6 +59,21 @@ Parameters:
     Description: JWT secret used by the application
     NoEcho: true
     Default: ""
+  EmailValidationCodeSecret:
+    Type: String
+    Description: Secret for email validation codes
+    NoEcho: true
+    Default: ""
+  AuthRateLimitSecret:
+    Type: String
+    Description: Secret for authentication rate limiting
+    NoEcho: true
+    Default: ""
+  AuthAuditSecret:
+    Type: String
+    Description: Secret for authentication audit logs
+    NoEcho: true
+    Default: ""
   GMAILAPPPASSWORD:
     Type: String
     Description: App password for the Gmail account used to send mail
@@ -153,6 +168,9 @@ Resources:
           ALLOWED_FRAME_HOST: !Ref AllowedFrameHost
           GENERATION_API_KEY: !Ref GENERATIONAPIKEY
           JWT_SECRET: !Ref JWTSECRET
+          EMAIL_VALIDATION_CODE_SECRET: !Ref EmailValidationCodeSecret
+          AUTH_RATE_LIMIT_SECRET: !Ref AuthRateLimitSecret
+          AUTH_AUDIT_SECRET: !Ref AuthAuditSecret
           GMAIL_APP_PASSWORD: !Ref GMAILAPPPASSWORD
           GMAIL_FROM_ADDRESS: !Ref GMAILFROMADDRESS
 
