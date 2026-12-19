@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import jwt from 'jsonwebtoken';
 import { S3BucketSimulator } from './harness/s3-bucket-simulator.js';
-import { recordAuthSession, validateAuthSession } from '../src/auth/session-storage.js';
+import { recordAuthSession, revokeAuthSession, validateAuthSession } from '../src/auth/session-storage.js';
 
 const require = createRequire(import.meta.url);
 const { SengoClient } = require('sengo');
@@ -123,6 +123,37 @@ describe('auth session records', () => {
             const findMember = vi.fn(async () => ({ _id: 'member', sessionVersion: 1 }));
             expect(await validateAuthSession(jwt.decode(token), { collection, findMember })).toBeNull();
             expect(findMember).not.toHaveBeenCalled();
+        } finally {
+            await client.close();
+        }
+    });
+
+    it('revoking one session leaves another device session valid', async () => {
+        const simulator = new S3BucketSimulator();
+        vi.spyOn(S3Client.prototype, 'send').mockImplementation(command => simulator.handleCommand(command));
+        const client = new SengoClient({ logger: { level: 'error' } });
+        const collection = client.db('auth-session-revoke-test').collection('auth_sessions');
+        const first = jwt.sign(
+            { id: 'member', sessionVersion: 0 },
+            process.env.JWT_SECRET,
+            { expiresIn: '1h', jwtid: 'session-a' }
+        );
+        const second = jwt.sign(
+            { id: 'member', sessionVersion: 0 },
+            process.env.JWT_SECRET,
+            { expiresIn: '1h', jwtid: 'session-b' }
+        );
+
+        try {
+            await recordAuthSession(first, 'email', collection);
+            await recordAuthSession(second, 'email', collection);
+            expect(await revokeAuthSession('session-a', 'signout', collection)).toBe(true);
+
+            const findMember = async memberId => ({ _id: memberId, sessionVersion: 0 });
+            expect(await validateAuthSession(jwt.decode(first), { collection, findMember })).toBeNull();
+            expect(await validateAuthSession(jwt.decode(second), { collection, findMember })).toMatchObject({
+                session: { jti: 'session-b' }
+            });
         } finally {
             await client.close();
         }

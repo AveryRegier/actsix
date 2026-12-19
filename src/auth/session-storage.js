@@ -98,3 +98,20 @@ export async function validateAuthSession(decoded, {
 
     return { member, session };
 }
+
+export async function revokeAuthSession(jti, revokedReason = 'signout', collection = getAuthSessionCollection()) {
+    if (typeof jti !== 'string' || !jti) {
+        return false;
+    }
+
+    const result = await collection.updateOne(
+        { jti },
+        {
+            $set: {
+                revokedAt: new Date().toISOString(),
+                revokedReason
+            }
+        }
+    );
+    return result?.matchedCount === 1;
+}

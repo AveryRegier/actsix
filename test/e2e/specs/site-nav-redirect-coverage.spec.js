@@ -76,8 +76,13 @@ test.describe('site-nav and redirect coverage', () => {
     expect(redirected).toBeTruthy();
   });
 
-  test('members page signout link redirects back to login', async ({ page }) => {
+  test('members page signout revokes only the current browser session', async ({ page, browser }) => {
     await authenticateAsRole(page, 'deacon');
+    const otherContext = await browser.newContext({
+      baseURL: process.env.E2E_BASE_URL || `http://127.0.0.1:${process.env.E2E_PORT || 3101}`
+    });
+    const otherPage = await otherContext.newPage();
+    await authenticateAsRole(otherPage, 'deacon');
 
     const oldToken = (await page.context().cookies()).find(cookie => cookie.name === 'actsix')?.value;
     const protectedRequests = [];
@@ -115,5 +120,10 @@ test.describe('site-nav and redirect coverage', () => {
     await page.evaluate(token => localStorage.setItem('authToken', token), oldToken);
     await page.goto('/members.html');
     await expect(page).toHaveURL(/email-login\.html/);
+
+    await otherPage.goto('/members.html');
+    await expect(otherPage).toHaveURL(/members\.html/);
+    await expect(otherPage.locator('#memberTable')).toBeVisible();
+    await otherContext.close();
   });
 });

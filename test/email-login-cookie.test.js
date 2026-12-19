@@ -7,15 +7,17 @@ vi.mock('../src/auth/auth.js', () => ({
     findMemberByEmail: vi.fn(),
     generateToken: vi.fn(() => 'signed-token'),
     generateAndSendValidationCode: vi.fn(),
-    verifyToken: vi.fn(() => null)
+    verifyToken: vi.fn(() => null),
+    roleForTags: vi.fn(() => 'deacon')
 }));
 vi.mock('../src/auth/session-storage.js', () => ({
     recordAuthSession: vi.fn(),
+    revokeAuthSession: vi.fn(),
     validateAuthSession: vi.fn(() => null)
 }));
 
-import { authenticateUser, generateToken } from '../src/auth/auth.js';
-import { recordAuthSession } from '../src/auth/session-storage.js';
+import { authenticateUser, generateToken, verifyToken } from '../src/auth/auth.js';
+import { recordAuthSession, revokeAuthSession, validateAuthSession } from '../src/auth/session-storage.js';
 import registerEmailLoginRoutes from '../src/auth/email-login.js';
 
 describe('email login session cookie', () => {
@@ -24,6 +26,9 @@ describe('email login session cookie', () => {
     beforeEach(() => {
         authenticateUser.mockReset();
         generateToken.mockClear();
+        verifyToken.mockReturnValue(null);
+        validateAuthSession.mockResolvedValue(null);
+        revokeAuthSession.mockReset();
         app = new Hono();
         registerEmailLoginRoutes(app);
     });
@@ -79,5 +84,20 @@ describe('email login session cookie', () => {
         expect(body).toContain("sessionStorage.removeItem('actsix.siteNav')");
         expect(body).toContain("sessionStorage.removeItem('lastNavWasPost')");
         expect(response.headers.get('set-cookie')).toContain('actsix=;');
+    });
+
+    it('revokes only the authenticated cookie session during signout', async () => {
+        verifyToken.mockReturnValue({ id: 'member', jti: 'session-a', sessionVersion: 0 });
+        validateAuthSession.mockResolvedValue({
+            member: { _id: 'member', tags: ['deacon'] },
+            session: { jti: 'session-a' }
+        });
+
+        const response = await app.request('https://app.example.test/signout', {
+            headers: { cookie: 'actsix=signed-token' }
+        });
+
+        expect(response.status).toBe(200);
+        expect(revokeAuthSession).toHaveBeenCalledWith('session-a');
     });
 });

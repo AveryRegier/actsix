@@ -1,7 +1,7 @@
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { authenticateUser, clearValidationCodesForMemberId, findMemberByEmail, generateToken, generateAndSendValidationCode, roleForTags, verifyToken } from './auth.js';
 import { addContext, follow, getLogger } from '../util/logger.js';
-import { recordAuthSession, validateAuthSession } from './session-storage.js';
+import { recordAuthSession, revokeAuthSession, validateAuthSession } from './session-storage.js';
 
 const publicLoginHelpAssetPattern = /^\/help\/(?:behaviors\/login\.md|images\/login-(?:email|code)-form(?:\.mobile)?\.png)$/;
 
@@ -29,6 +29,7 @@ export default function registerEmailLoginRoutes(app) {
                     }
                     // already logged in
                     c.req.memberId = addContext("memberId", decoded.id);
+                    c.req.sessionId = decoded.jti;
                     c.req.role = addContext("role", roleForTags(authenticated.member.tags));
                     logger.info("already logged in, calling next");
                     return await next();
@@ -44,6 +45,7 @@ export default function registerEmailLoginRoutes(app) {
                 const isServerToken = decoded?.aud === 'actsix-server';
                 if (authenticated || isServerToken) {
                     c.req.memberId = addContext("memberId", decoded.id);
+                    if (authenticated) c.req.sessionId = decoded.jti;
                     c.req.role = addContext(
                         "role",
                         isServerToken ? decoded.role : roleForTags(authenticated.member.tags)
@@ -158,6 +160,15 @@ export default function registerEmailLoginRoutes(app) {
 
   const signOutHandler = async (c) => {
     const logger = getLogger();
+
+    if (c.req.sessionId) {
+      try {
+        await revokeAuthSession(c.req.sessionId);
+      } catch (error) {
+        logger.error(error, 'Error revoking active session during sign out');
+        return c.text('Unable to sign out', 500);
+      }
+    }
 
     try {
       if (c.req.memberId) {
