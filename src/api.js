@@ -10,6 +10,7 @@ import registerContactRoutes from './api/contacts.js'
 import registerCommonLocationRoutes from './api/common-locations.js'
 import registerEventRoutes from './api/events.js'
 import registerEmailLoginRoutes from './auth/email-login.js'
+import registerSessionRoutes from './api/sessions.js'
 import { roleForTags } from './auth/auth.js'
 import registerContactFormRoutes from './form/contact-form.js'
 import { safeCollectionFind, safeCollectionFindOne } from './util/helpers.js'
@@ -274,6 +275,7 @@ export function createApp() {
   })
 
   registerEmailLoginRoutes(app)
+  registerSessionRoutes(app)
   // registerOidcRoutes(app)
 
   // Form routes (must be after auth middleware)
