@@ -128,13 +128,11 @@ export function initializeEmailLoginForms() {
             return;
         }
         try {
-            console.log('[emailForm.onsubmit] Requesting validation code for:', email);
-            const response = await apiFetch('/email-request-code', {
+            await apiFetch('/email-request-code', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email })
             });
-            console.log('[emailForm.onsubmit] Received response:', response);
             alert('Login link sent to your email address.');
             showValidationForm(email);
         } catch (err) {
@@ -153,13 +151,11 @@ export function initializeEmailLoginForms() {
             return;
         }
         try {
-            console.log('[validationForm.onsubmit] Validating code for:', email);
             const data = await apiFetch('/email-validate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, validationCode: code })
             });
-            console.log('[validationForm.onsubmit] Validation successful');
             try {
                 localStorage.removeItem('authToken');
                 localStorage.setItem('memberId', data.memberId);

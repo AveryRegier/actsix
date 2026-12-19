@@ -61,6 +61,7 @@ describe('email login storage', () => {
         initializeEmailLoginForms();
         await elements.validationForm.onsubmit({ preventDefault() {} });
         expect(writes).toHaveLength(0);
+        expect(console.log).not.toHaveBeenCalled();
         expect(localStorage.removeItem).toHaveBeenCalledWith('authToken');
         expect(localStorage.setItem).toHaveBeenCalledTimes(1);
         expect(localStorage.setItem).toHaveBeenCalledWith('memberId', 'member');
@@ -90,6 +91,7 @@ describe('email login storage', () => {
         const submission = elements.emailLoginForm.onsubmit({ preventDefault() {} });
         expect(document.requestStorageAccess).toHaveBeenCalledOnce();
         await submission;
+        expect(console.log).not.toHaveBeenCalled();
         expect(apiFetch).toHaveBeenCalledOnce();
         expect(elements.validationForm.style.display).toBe('block');
     });
