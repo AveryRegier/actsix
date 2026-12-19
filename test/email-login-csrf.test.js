@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import jwt from 'jsonwebtoken';
 import { vi } from 'vitest';
 import registerEmailLoginRoutes from '../src/auth/email-login.js';
+import { validateAuthSession } from '../src/auth/session-storage.js';
 
 vi.mock('../src/auth/session-storage.js', () => ({
     recordAuthSession: vi.fn(),
@@ -16,6 +17,7 @@ describe('cookie-authenticated requests', () => {
     let app;
     let token;
     let originalSecret;
+    let protectedHandler;
 
     beforeEach(() => {
         originalSecret = process.env.JWT_SECRET;
@@ -27,8 +29,9 @@ describe('cookie-authenticated requests', () => {
         );
         app = new Hono();
         registerEmailLoginRoutes(app);
-        app.post('/protected', c => c.text('ok'));
-        app.get('/protected', c => c.text('ok'));
+        protectedHandler = vi.fn(c => c.text('ok'));
+        app.post('/protected', protectedHandler);
+        app.get('/protected', protectedHandler);
     });
 
     afterEach(() => {
@@ -64,5 +67,14 @@ describe('cookie-authenticated requests', () => {
             headers: { authorization: `Bearer ${serverToken}` }
         });
         expect(response.status).toBe(200);
+    });
+
+    it('does not invoke a protected handler for an invalid session record', async () => {
+        validateAuthSession.mockResolvedValueOnce(null);
+
+        const response = await request(app, token, 'GET');
+
+        expect(response.status).toBe(403);
+        expect(protectedHandler).not.toHaveBeenCalled();
     });
 });

@@ -58,6 +58,28 @@ describe('auth session records', () => {
         );
     });
 
+    it('rejects malformed or unknown session identifiers before member lookup', async () => {
+        const simulator = new S3BucketSimulator();
+        vi.spyOn(S3Client.prototype, 'send').mockImplementation(command => simulator.handleCommand(command));
+        const client = new SengoClient({ logger: { level: 'error' } });
+        const collection = client.db('auth-session-unknown-test').collection('auth_sessions');
+        const findMember = vi.fn();
+
+        try {
+            expect(await validateAuthSession(
+                { id: 'member', sessionVersion: 0 },
+                { collection, findMember }
+            )).toBeNull();
+            expect(await validateAuthSession(
+                { id: 'member', jti: 'unknown', sessionVersion: 0 },
+                { collection, findMember }
+            )).toBeNull();
+            expect(findMember).not.toHaveBeenCalled();
+        } finally {
+            await client.close();
+        }
+    });
+
     it('validates one device independently from another', async () => {
         const simulator = new S3BucketSimulator();
         vi.spyOn(S3Client.prototype, 'send').mockImplementation(command => simulator.handleCommand(command));
