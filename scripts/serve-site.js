@@ -6,7 +6,8 @@ import { fileURLToPath } from 'url'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
-const siteDir = path.join(__dirname, '..', 'site')
+const siteDir = path.resolve(__dirname, '..', 'site')
+const sitePrefix = siteDir + path.sep
 const port = process.env.SITE_PORT || 8080
 
 // MIME types for common file extensions
@@ -24,9 +25,28 @@ const mimeTypes = {
 }
 
 const server = http.createServer((req, res) => {
-  // Parse URL and get file path
-  let filePath = req.url === '/' ? '/index.html' : req.url
-  filePath = path.join(siteDir, filePath)
+  let pathname
+  try {
+    pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname)
+  } catch (err) {
+    res.writeHead(400, { 'Content-Type': 'text/html' })
+    res.end('<h1>400 Bad Request</h1>')
+    return
+  }
+
+  if (pathname.includes('\0')) {
+    res.writeHead(400, { 'Content-Type': 'text/html' })
+    res.end('<h1>400 Bad Request</h1>')
+    return
+  }
+
+  const requestedPath = pathname === '/' ? '/index.html' : pathname
+  const filePath = path.resolve(siteDir, '.' + requestedPath)
+  if (filePath !== siteDir && !filePath.startsWith(sitePrefix)) {
+    res.writeHead(403, { 'Content-Type': 'text/html' })
+    res.end('<h1>403 Forbidden</h1>')
+    return
+  }
   
   // Get file extension
   const ext = path.extname(filePath).toLowerCase()
@@ -56,7 +76,7 @@ const server = http.createServer((req, res) => {
   })
 })
 
-server.listen(port, () => {
+server.listen(port, '127.0.0.1', () => {
   console.log(`🌐 Site server running at http://localhost:${port}`)
   console.log(`📁 Serving files from: ${siteDir}`)
   console.log(`🔗 API server should be running at: http://localhost:3001`)
