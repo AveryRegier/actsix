@@ -1,6 +1,6 @@
 
 import jwt from 'jsonwebtoken';
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { safeCollectionFind, safeCollectionUpdate } from '../util/helpers.js';
 import { getLogger } from '../util/logger.js';
 import { sendEmail as _origSendEmail, sendEmail } from '../util/email.js';
@@ -11,9 +11,12 @@ const EMAIL_TTL_MINUTES = 30;
 const EMAIL_TTL_MS = EMAIL_TTL_MINUTES * 60 * 1000;
 const debugE2e = process.env.NODE_ENV !== 'test' || process.env.E2E_DEBUG_OUTPUT === '1';
 
+export function generateValidationCode() {
+    return randomInt(100000, 1000000).toString();
+}
+
 export function generateAndSendValidationCode(member) {
-    // Generate a random 6-digit code
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const code = generateValidationCode();
     if (debugE2e) console.log('[generateAndSendValidationCode] Generated code:', code, 'for email:', member.email);
     
     // Store the code with an expiration time.
