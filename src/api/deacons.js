@@ -109,7 +109,13 @@ export default function registerDeaconRoutes(app) {
 
       // Fetch contacts for those members where this deacon was involved (most efficient)
       const memberIds = members.map(m => m._id).filter(Boolean);
-      const contacts = memberIds.length ? await safeCollectionFind('contacts', { memberId: { $in: memberIds }, deaconId: { $in: [deaconMemberId] } }) : [];
+      const contacts = await safeCollectionFind('contacts', {
+        deaconId: { $in: [deaconMemberId] },
+        $or: [
+          { memberId: { $in: memberIds } },
+          { householdId: { $in: householdIds } }
+        ]
+      });
 
       // Map memberId -> householdId for quick lookup
       const memberHouseholdMap = new Map();
@@ -118,16 +124,17 @@ export default function registerDeaconRoutes(app) {
       // Filter contacts to only those belonging to these members
       const householdMemberIds = new Set(members.map(m => m._id));
       const relevantContacts = (contacts || []).filter(ct => {
-        if(!ct.memberId) return false;
-        ct.memberId = Array.isArray(ct.memberId) ? ct.memberId : [ct.memberId];
-        return ct.memberId.some(id => householdMemberIds.has(id));
+        const contactMemberIds = Array.isArray(ct.memberId) ? ct.memberId : [ct.memberId].filter(Boolean);
+        return householdIds.includes(ct.householdId) ||
+          contactMemberIds.some(id => householdMemberIds.has(id));
       });
 
       // Build last contact per household map
       const lastContactByHousehold = new Map();
       for (const ct of relevantContacts) {
         // determine the household for this contact by finding any memberId's household
-        const hId = (ct.memberId || []).map(id => memberHouseholdMap.get(id)).find(Boolean);
+        const contactMemberIds = Array.isArray(ct.memberId) ? ct.memberId : [ct.memberId].filter(Boolean);
+        const hId = ct.householdId || contactMemberIds.map(id => memberHouseholdMap.get(id)).find(Boolean);
         if (!hId) continue;
         const existing = lastContactByHousehold.get(hId);
         if (!existing || new Date(ct.contactDate) > new Date(existing.contactDate)) {

@@ -38,11 +38,12 @@ function isSafeRelativeRedirect(value) {
 function buildContactPayload(formData) {
   const memberIds = toArray(formData.memberId);
   const deaconIds = toArray(formData.deaconId);
-  const contactType = String(formData.contactType || '').trim();
+  const contactType = String(formData.contactType || '').trim().toLowerCase();
   const summary = String(formData.summary || '').trim();
   const contactDate = normalizeContactDate(formData.contactDate);
+  const householdId = String(formData.householdId || '').trim();
 
-  if (memberIds.length === 0) {
+  if (contactType !== 'note' && memberIds.length === 0) {
     throw new Error('At least one member must be selected');
   }
 
@@ -51,6 +52,7 @@ function buildContactPayload(formData) {
   }
 
   return {
+    householdId,
     memberId: memberIds,
     deaconId: deaconIds,
     contactType,

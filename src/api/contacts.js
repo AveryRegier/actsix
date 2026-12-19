@@ -30,19 +30,29 @@ function normalizeContactDate(rawValue) {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
-function normalizeContactPayload(body) {
+function normalizeContactPayload(body, recorderId) {
   const missingFields = [];
   const memberIds = normalizeIdList(body.memberId);
-  const deaconIds = normalizeIdList(body.deaconId);
   const contactType = typeof body.contactType === 'string' ? body.contactType.trim().toLowerCase() : '';
   const summary = typeof body.summary === 'string' ? body.summary.trim() : '';
   const contactDate = normalizeContactDate(body.contactDate);
+  const householdId = typeof body.householdId === 'string' ? body.householdId.trim() : '';
+  const isNote = contactType === 'note';
+  const deaconIds = isNote && recorderId
+    ? [String(recorderId)]
+    : normalizeIdList(body.deaconId);
 
-  if (memberIds.length === 0) {
+  if (!isNote && memberIds.length === 0) {
     missingFields.push('memberId');
   }
-  if (deaconIds.length === 0) {
+  if (!isNote && deaconIds.length === 0) {
     missingFields.push('deaconId');
+  }
+  if (isNote && !householdId) {
+    missingFields.push('householdId');
+  }
+  if (isNote && !recorderId) {
+    missingFields.push('recordedBy');
   }
   if (!contactType) {
     missingFields.push('contactType');
@@ -66,6 +76,7 @@ function normalizeContactPayload(body) {
     data: {
       memberId: memberIds,
       deaconId: deaconIds,
+      ...(householdId ? { householdId } : {}),
       contactType,
       summary,
       contactDate,
@@ -168,7 +179,7 @@ export default function registerContactRoutes(app) {
     }
     try {
       const body = await c.req.json();
-      const normalized = normalizeContactPayload(body);
+      const normalized = normalizeContactPayload(body, c.req.memberId);
       if (normalized.error) {
         return c.json({ error: 'Validation failed', message: normalized.error }, 400);
       }
@@ -210,7 +221,7 @@ export default function registerContactRoutes(app) {
         return c.json({ error: 'Contact not found' }, 404);
       }
 
-      const normalized = normalizeContactPayload(body);
+      const normalized = normalizeContactPayload(body, c.req.memberId);
       if (normalized.error) {
         return c.json({ error: 'Validation failed', message: normalized.error }, 400);
       }
@@ -246,12 +257,20 @@ export default function registerContactRoutes(app) {
     }
     try {
       const members = await safeCollectionFind('members', { householdId: c.req.param('householdId') });
-      if (!members || members.length === 0) {
-        return c.json({ error: 'Household not found or has no members' }, 404);
+      const households = await safeCollectionFind('households', { _id: c.req.param('householdId') });
+      if (!households || households.length === 0) {
+        return c.json({ error: 'Household not found' }, 404);
       }
-      const contacts = await safeCollectionFind('contacts', { memberId: { $in: members.map(m => m._id) } });
+      const memberIds = members.map(m => m._id);
+      const householdId = c.req.param('householdId');
+      const contacts = await safeCollectionFind('contacts', {
+        $or: [
+          { memberId: { $in: memberIds } },
+          { householdId }
+        ]
+      });
       await Promise.all(contacts.map(async element => {
-        element.contactedBy = await Promise.all(element.deaconId.map(async deaconId => {
+        element.contactedBy = await Promise.all((element.deaconId || []).map(async deaconId => {
           let deacon = await safeCollectionFind('members', { _id: deaconId });
           getLogger().debug('Deacon:', deacon);
           deacon = deacon[0];
@@ -352,13 +371,12 @@ export default function registerContactRoutes(app) {
         safeCollectionFind('members', { tags: { $in: ['deacon', 'deaconess', 'staff', 'helper'] } })
       ]);
 
-      let contacts = await Promise.all(members.map(m => m._id).map(async memberId => {
-        const memberContacts = await safeCollectionFindOne('contacts', { memberId: {$in: [memberId]} }, {
-          sort: { contactDate: -1 }
-        });
-        return memberContacts;
-      }));
-      contacts = contacts.filter(c => c); // remove nulls
+      let contacts = await safeCollectionFind('contacts', {
+        $or: [
+          { memberId: { $in: members.map(m => m._id) } },
+          { householdId: { $in: householdIds } }
+        ]
+      });
       contacts.sort((a, b) => new Date(b.contactDate) - new Date(a.contactDate));
       // if (members && members.length) {
       //   contacts = await safeCollectionFind('contacts', { memberId: { $in: members.map(m => m._id) } }) || [];
@@ -372,7 +390,10 @@ export default function registerContactRoutes(app) {
         const assignedDeacons = assignments
           .filter(a => a.householdId === household._id);
         const deaconMembers = deacons.filter(d => assignedDeacons.some(a => a.deaconMemberId === d._id));
-        const lastContact = contacts.find(c => c?.memberId.some(id => householdMemberIds.includes(id))) || {};
+        const lastContact = contacts.find(c =>
+          c?.householdId === household._id ||
+          (Array.isArray(c?.memberId) && c.memberId.some(id => householdMemberIds.includes(id)))
+        ) || {};
         const summary = lastContact?.summary || 'No contact logged';
         household.members = householdMembers;
         lastContact.contactedBy = deacons?.filter(d => lastContact?.deaconId?.includes(d._id));

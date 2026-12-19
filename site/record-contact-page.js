@@ -22,6 +22,21 @@ document.addEventListener('DOMContentLoaded', async function() {
     const contactForm = document.getElementById('contact-form');
     const submitContactBtn = document.getElementById('submitContactBtn');
 
+    function syncNoteSelectionMode() {
+        const contactTypeSelect = document.getElementById('contact-type');
+        const isNote = contactTypeSelect && contactTypeSelect.value.toLowerCase() === 'note';
+        Array.from(document.querySelectorAll('#deaconsSection input[name="deaconId"]')).forEach((checkbox) => {
+            checkbox.disabled = Boolean(isNote);
+            if (isNote) {
+                checkbox.checked = false;
+            }
+        });
+        const noteRecorderHint = document.getElementById('note-recorder-hint');
+        if (noteRecorderHint) {
+            noteRecorderHint.style.display = isNote ? 'block' : 'none';
+        }
+    }
+
     if (isEditMode) {
         if (pageTitle) {
             pageTitle.innerHTML = '<span style="font-size:1.1em;">✏️</span>Edit Contact';
@@ -81,6 +96,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         Array.from(document.querySelectorAll('#deaconsSection input[name="deaconId"]')).forEach((checkbox) => {
             checkbox.checked = selectedDeaconIds.has(checkbox.value);
         });
+        syncNoteSelectionMode();
     }
 
     // Preserve where user came from so server can redirect back after submit.
@@ -173,6 +189,8 @@ document.addEventListener('DOMContentLoaded', async function() {
             );
         }
         deaconsSection.innerHTML = deaconItems.join('');
+        syncNoteSelectionMode();
+        document.getElementById('contact-type').addEventListener('change', syncNoteSelectionMode);
 
         // Fetch household details
         const householdResponse = await fetch('api/households/' + currentHouseholdId);
@@ -359,13 +377,13 @@ document.getElementById('contact-form').addEventListener('submit', function(even
     var contactType = contactTypeElement ? String(contactTypeElement.value || '').toLowerCase() : '';
 
     // Automatically select the single member if only one exists
-    if (selectedMembers.length === 0 && allMembers.length === 1) {
+    if (contactType !== 'note' && selectedMembers.length === 0 && allMembers.length === 1) {
         allMembers[0].checked = true;
         selectedMembers = [allMembers[0]];
     }
 
-    // Require at least one member to be selected
-    if (selectedMembers.length === 0) {
+    // Notes may describe household knowledge without identifying contacted members.
+    if (contactType !== 'note' && selectedMembers.length === 0) {
         event.preventDefault();
         alert('Please select at least one member.');
         return false;
