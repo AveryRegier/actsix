@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { S3BucketSimulator } from './harness/s3-bucket-simulator.js';
 import {
     allowEmailCodeRequest,
+    allowEmailCodeVerification,
     claimRateLimit
 } from '../src/auth/auth-rate-limit.js';
 
@@ -23,6 +24,8 @@ describe('authentication rate limits', () => {
         vi.restoreAllMocks();
         delete process.env.EMAIL_CODE_REQUEST_LIMIT;
         delete process.env.EMAIL_CODE_REQUEST_IP_LIMIT;
+        delete process.env.EMAIL_CODE_VERIFY_LIMIT;
+        delete process.env.EMAIL_CODE_VERIFY_IP_LIMIT;
         if (originalSecret === undefined) delete process.env.JWT_SECRET;
         else process.env.JWT_SECRET = originalSecret;
     });
@@ -82,6 +85,36 @@ describe('authentication rate limits', () => {
                 options
             )).resolves.toMatchObject({ allowed: false });
             await expect(allowEmailCodeRequest(
+                'other@example.test',
+                '192.0.2.11',
+                options
+            )).resolves.toMatchObject({ allowed: true });
+        } finally {
+            await client.close();
+        }
+    });
+
+    it('limits both email address and client identity for code verification', async () => {
+        const simulator = new S3BucketSimulator();
+        vi.spyOn(S3Client.prototype, 'send').mockImplementation(command => simulator.handleCommand(command));
+        const client = new SengoClient({ logger: { level: 'error' } });
+        const collection = client.db('auth-verify-limit-test').collection('auth_rate_limits');
+        process.env.EMAIL_CODE_VERIFY_LIMIT = '1';
+        process.env.EMAIL_CODE_VERIFY_IP_LIMIT = '2';
+        const options = { collection, windowMs: 60_000, now: 1_800_000_000_000 };
+
+        try {
+            await expect(allowEmailCodeVerification(
+                'Member@Example.Test',
+                '192.0.2.10',
+                options
+            )).resolves.toMatchObject({ allowed: true });
+            await expect(allowEmailCodeVerification(
+                'member@example.test',
+                '192.0.2.11',
+                options
+            )).resolves.toMatchObject({ allowed: false });
+            await expect(allowEmailCodeVerification(
                 'other@example.test',
                 '192.0.2.11',
                 options

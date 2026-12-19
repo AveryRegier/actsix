@@ -17,6 +17,7 @@ vi.mock('../src/auth/session-storage.js', () => ({
 }));
 vi.mock('../src/auth/auth-rate-limit.js', () => ({
     allowEmailCodeRequest: vi.fn(() => ({ allowed: true, retryAfterSeconds: 0 })),
+    allowEmailCodeVerification: vi.fn(() => ({ allowed: true, retryAfterSeconds: 0 })),
     requestClientIdentifier: vi.fn(() => '127.0.0.1')
 }));
 
@@ -29,7 +30,7 @@ import {
     verifyToken
 } from '../src/auth/auth.js';
 import { recordAuthSession, revokeAuthSession, validateAuthSession } from '../src/auth/session-storage.js';
-import { allowEmailCodeRequest } from '../src/auth/auth-rate-limit.js';
+import { allowEmailCodeRequest, allowEmailCodeVerification } from '../src/auth/auth-rate-limit.js';
 import registerEmailLoginRoutes from '../src/auth/email-login.js';
 
 describe('email login session cookie', () => {
@@ -41,6 +42,10 @@ describe('email login session cookie', () => {
         verifyToken.mockReturnValue(null);
         validateAuthSession.mockResolvedValue(null);
         allowEmailCodeRequest.mockResolvedValue({
+            allowed: true,
+            retryAfterSeconds: 0
+        });
+        allowEmailCodeVerification.mockResolvedValue({
             allowed: true,
             retryAfterSeconds: 0
         });
@@ -126,6 +131,30 @@ describe('email login session cookie', () => {
         expect(response.headers.get('retry-after')).toBe('120');
         expect(findMemberByEmail).not.toHaveBeenCalled();
         expect(generateAndSendValidationCode).not.toHaveBeenCalled();
+    });
+
+    it('throttles code verification before authentication', async () => {
+        allowEmailCodeVerification.mockResolvedValue({
+            allowed: false,
+            retryAfterSeconds: 90
+        });
+
+        const response = await app.request('https://app.example.test/email-validate', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Forwarded-For': '192.0.2.10'
+            },
+            body: JSON.stringify({
+                email: 'member@example.test',
+                validationCode: '123456'
+            })
+        });
+
+        expect(response.status).toBe(429);
+        expect(response.headers.get('retry-after')).toBe('90');
+        expect(authenticateUser).not.toHaveBeenCalled();
+        expect(recordAuthSession).not.toHaveBeenCalled();
     });
 
     it('removes legacy localStorage credentials during signout', async () => {

@@ -2,7 +2,11 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { authenticateUser, clearValidationCodesForMemberId, findMemberByEmail, generateToken, generateAndSendValidationCode, roleForTags, verifyToken } from './auth.js';
 import { addContext, follow, getLogger } from '../util/logger.js';
 import { recordAuthSession, revokeAuthSession, validateAuthSession } from './session-storage.js';
-import { allowEmailCodeRequest, requestClientIdentifier } from './auth-rate-limit.js';
+import {
+  allowEmailCodeRequest,
+  allowEmailCodeVerification,
+  requestClientIdentifier
+} from './auth-rate-limit.js';
 
 const publicLoginHelpAssetPattern = /^\/help\/(?:behaviors\/login\.md|images\/login-(?:email|code)-form(?:\.mobile)?\.png)$/;
 
@@ -114,6 +118,11 @@ export default function registerEmailLoginRoutes(app) {
     const logger = getLogger();
     try {
       const { email, validationCode } = await c.req.json();
+      const rateLimit = await allowEmailCodeVerification(email, requestClientIdentifier(c));
+      if (!rateLimit.allowed) {
+        c.header('Retry-After', String(rateLimit.retryAfterSeconds));
+        return c.text('Too many requests', 429);
+      }
       const user = await authenticateUser(email, validationCode);
       if (!user) {
         return c.text('Invalid email or validation code', 401);

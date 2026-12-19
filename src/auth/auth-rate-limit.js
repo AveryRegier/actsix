@@ -5,6 +5,8 @@ export const AUTH_RATE_LIMIT_COLLECTION = 'auth_rate_limits';
 const DEFAULT_REQUEST_WINDOW_MS = 15 * 60 * 1000;
 const DEFAULT_REQUEST_EMAIL_LIMIT = 5;
 const DEFAULT_REQUEST_IP_LIMIT = 30;
+const DEFAULT_VERIFY_EMAIL_LIMIT = 10;
+const DEFAULT_VERIFY_IP_LIMIT = 100;
 const RATE_LIMIT_INDEX_KEYS = { scope: 1, identifierHash: 1, windowStart: 1 };
 const RATE_LIMIT_INDEX_NAME = 'scope_1_identifierHash_1_windowStart_1';
 const indexInitialization = new WeakMap();
@@ -158,6 +160,39 @@ export async function allowEmailCodeRequest(email, clientIdentifier, options = {
         'email-code-request-address',
         String(email || '').trim().toLowerCase(),
         requestEmailLimit,
+        options
+    );
+    return emailResult.allowed
+        ? emailResult
+        : {
+            allowed: false,
+            retryAfterSeconds: emailResult.retryAfterSeconds
+        };
+}
+
+export async function allowEmailCodeVerification(email, clientIdentifier, options = {}) {
+    const verifyEmailLimit = positiveInteger(
+        process.env.EMAIL_CODE_VERIFY_LIMIT,
+        DEFAULT_VERIFY_EMAIL_LIMIT
+    );
+    const verifyIpLimit = positiveInteger(
+        process.env.EMAIL_CODE_VERIFY_IP_LIMIT,
+        DEFAULT_VERIFY_IP_LIMIT
+    );
+    const clientResult = await claimRateLimit(
+        'email-code-verify-ip',
+        clientIdentifier,
+        verifyIpLimit,
+        options
+    );
+    if (!clientResult.allowed) {
+        return clientResult;
+    }
+
+    const emailResult = await claimRateLimit(
+        'email-code-verify-address',
+        String(email || '').trim().toLowerCase(),
+        verifyEmailLimit,
         options
     );
     return emailResult.allowed
