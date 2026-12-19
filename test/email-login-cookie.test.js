@@ -16,7 +16,14 @@ vi.mock('../src/auth/session-storage.js', () => ({
     validateAuthSession: vi.fn(() => null)
 }));
 
-import { authenticateUser, findMemberByEmail, generateAndSendValidationCode, generateToken, verifyToken } from '../src/auth/auth.js';
+import {
+    authenticateUser,
+    clearValidationCodesForMemberId,
+    findMemberByEmail,
+    generateAndSendValidationCode,
+    generateToken,
+    verifyToken
+} from '../src/auth/auth.js';
 import { recordAuthSession, revokeAuthSession, validateAuthSession } from '../src/auth/session-storage.js';
 import registerEmailLoginRoutes from '../src/auth/email-login.js';
 
@@ -48,6 +55,7 @@ describe('email login session cookie', () => {
 
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual({ memberId: 'member' });
+        expect(clearValidationCodesForMemberId).toHaveBeenCalledWith('member');
         expect(generateToken).toHaveBeenCalledWith({ _id: 'member' });
         expect(recordAuthSession).toHaveBeenCalledWith('signed-token', 'email');
 
@@ -71,6 +79,7 @@ describe('email login session cookie', () => {
 
         expect(response.status).toBe(401);
         expect(response.headers.get('set-cookie')).toBeNull();
+        expect(clearValidationCodesForMemberId).not.toHaveBeenCalled();
         expect(generateToken).not.toHaveBeenCalled();
     });
 

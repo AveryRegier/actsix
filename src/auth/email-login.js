@@ -117,6 +117,7 @@ export default function registerEmailLoginRoutes(app) {
       if (!user) {
         return c.text('Invalid email or validation code', 401);
       }
+      await clearValidationCodesForMemberId(user._id);
       const token = generateToken(user);
       await recordAuthSession(token, 'email');
       setCookie(c, 'actsix', token, {

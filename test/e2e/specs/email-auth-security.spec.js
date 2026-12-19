@@ -35,12 +35,18 @@ test.describe('email authentication security (site-only)', () => {
         const latest = findLatestCodeForEmail(seed.email);
         return latest && latest !== firstCode ? latest : null;
       }).not.toBeNull();
+      const secondCode = findLatestCodeForEmail(seed.email);
 
       await page.locator('#code').fill(firstCode);
       await page.locator('#validationForm button[type="submit"]').click();
       await expect(page).toHaveURL(/\/$/);
 
       await secondPage.locator('#code').fill(firstCode);
+      await secondPage.locator('#validationForm button[type="submit"]').click();
+      await expect(secondPage.locator('#validationForm')).toBeVisible();
+      await expect(secondPage).toHaveURL(/email-login\.html/);
+
+      await secondPage.locator('#code').fill(secondCode);
       await secondPage.locator('#validationForm button[type="submit"]').click();
       await expect(secondPage.locator('#validationForm')).toBeVisible();
       await expect(secondPage).toHaveURL(/email-login\.html/);
