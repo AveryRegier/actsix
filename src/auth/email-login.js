@@ -128,7 +128,7 @@ export default function registerEmailLoginRoutes(app) {
       });
       return c.json({ memberId: user._id });
     } catch (error) {
-      logger.error(error, 'Error during email login:');
+      logger.error('Error during email login');
       return c.text('Internal server error', 500);
     }
   });
@@ -137,33 +137,17 @@ export default function registerEmailLoginRoutes(app) {
     const logger = getLogger();
     try {
       const { email } = await c.req.json();
-      addContext('email', email);
-      if (process.env.NODE_ENV !== 'test' || process.env.E2E_DEBUG_OUTPUT === '1') {
-        console.log('[email-request-code] Received request for email:', email);
-      }
       
       // first see if the email exists in the members collection
       const member = await findMemberByEmail(email);
       if (!member) {
-        if (process.env.NODE_ENV !== 'test' || process.env.E2E_DEBUG_OUTPUT === '1') {
-          console.log('[email-request-code] Member not found for email:', email);
-        }
         return c.text('Member not found', 404);
       }
       
-      if (process.env.NODE_ENV !== 'test' || process.env.E2E_DEBUG_OUTPUT === '1') {
-        console.log('[email-request-code] Found member, sending validation code');
-      }
       await generateAndSendValidationCode(member);
-      if (process.env.NODE_ENV !== 'test' || process.env.E2E_DEBUG_OUTPUT === '1') {
-        console.log('[email-request-code] Validation code sent successfully');
-      }
       return c.json({ message: 'Validation code sent' });
-    } catch (error) {
-      logger.error(error, 'Error requesting validation code:');
-      if (process.env.NODE_ENV !== 'test' || process.env.E2E_DEBUG_OUTPUT === '1') {
-        console.log('[email-request-code] Error:', error.message);
-      }
+    } catch {
+      logger.error('Error requesting validation code');
       return c.text('Internal server error', 500);
     }
   });

@@ -16,7 +16,7 @@ vi.mock('../src/auth/session-storage.js', () => ({
     validateAuthSession: vi.fn(() => null)
 }));
 
-import { authenticateUser, generateToken, verifyToken } from '../src/auth/auth.js';
+import { authenticateUser, findMemberByEmail, generateAndSendValidationCode, generateToken, verifyToken } from '../src/auth/auth.js';
 import { recordAuthSession, revokeAuthSession, validateAuthSession } from '../src/auth/session-storage.js';
 import registerEmailLoginRoutes from '../src/auth/email-login.js';
 
@@ -72,6 +72,21 @@ describe('email login session cookie', () => {
         expect(response.status).toBe(401);
         expect(response.headers.get('set-cookie')).toBeNull();
         expect(generateToken).not.toHaveBeenCalled();
+    });
+
+    it('does not log email addresses while requesting a code', async () => {
+        const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => {});
+        findMemberByEmail.mockResolvedValue({ _id: 'member', email: 'member@example.test' });
+        generateAndSendValidationCode.mockResolvedValue();
+
+        const response = await app.request('https://app.example.test/email-request-code', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: 'member@example.test' })
+        });
+
+        expect(response.status).toBe(200);
+        expect(consoleLog).not.toHaveBeenCalled();
     });
 
     it('removes legacy localStorage credentials during signout', async () => {

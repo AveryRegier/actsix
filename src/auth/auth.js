@@ -3,26 +3,22 @@ import jwt from 'jsonwebtoken';
 import { randomInt, randomUUID } from 'node:crypto';
 import { safeCollectionFind, safeCollectionUpdate } from '../util/helpers.js';
 import { getLogger } from '../util/logger.js';
-import { sendEmail as _origSendEmail, sendEmail } from '../util/email.js';
+import { sendEmail } from '../util/email.js';
 
 const VALIDATION_CODE_TTL_MINUTES = 15;
 const VALIDATION_CODE_TTL_MS = VALIDATION_CODE_TTL_MINUTES * 60 * 1000;
 const EMAIL_TTL_MINUTES = 30;
 const EMAIL_TTL_MS = EMAIL_TTL_MINUTES * 60 * 1000;
-const debugE2e = process.env.NODE_ENV !== 'test' || process.env.E2E_DEBUG_OUTPUT === '1';
-
 export function generateValidationCode() {
     return randomInt(100000, 1000000).toString();
 }
 
 export function generateAndSendValidationCode(member) {
     const code = generateValidationCode();
-    if (debugE2e) console.log('[generateAndSendValidationCode] Generated code:', code, 'for email:', member.email);
     
     // Store the code with an expiration time.
     const codeExpiresAt = Date.now() + VALIDATION_CODE_TTL_MS;
     storeValidationCode(member, code, codeExpiresAt);
-    if (debugE2e) console.log('[generateAndSendValidationCode] Stored validation code');
     
     // Send the code via email in a way that will trigger phones to automatically add it to SMS verification code suggestions
     // Build an email subject and body that maximize the chance phones will offer the code for AutoFill.
@@ -45,14 +41,8 @@ export function generateAndSendValidationCode(member) {
     const emailOptions = { expiresAt: Date.now() + EMAIL_TTL_MS };
 
     try {
-        // Prefer richer payload if the original supports it.
-        if (debugE2e) console.log('[generateAndSendValidationCode] Calling sendEmail...');
         return sendEmail(member.email, subject, { text: textBody, html: htmlBody }, emailOptions);
-    } catch (err) {
-        // Fallback to plain-text
-        if (debugE2e) {
-            console.log('[generateAndSendValidationCode] Error with rich email, trying plain text:', err.message);
-        }
+    } catch {
         return sendEmail(member.email, subject, textBody, emailOptions);
     }
 }

@@ -5,7 +5,6 @@ import { getLogger } from './logger.js';
 const pw = process.env.GMAIL_APP_PASSWORD;
 const from = process.env.GMAIL_FROM_ADDRESS;
 const logger = getLogger();
-const debugE2e = process.env.NODE_ENV !== 'test' || process.env.E2E_DEBUG_OUTPUT === '1';
 
 // Check if using fake mailer first (for testing)
 let transporter;
@@ -49,18 +48,14 @@ export async function sendEmail(to, subject, text, options = {}) {
         },
     };
     try {
-        if (debugE2e) console.log('[sendEmail] Sending email to:', to, 'subject:', subject);
         await transporter.sendMail(mailOptions);
-        if (debugE2e) console.log('[sendEmail] Email sent successfully to:', to);
-        logger.info('Email sent', { to });
+        logger.info('Email sent');
     } catch (error) {
         // Log a clearer message for missing credentials vs other errors
         if (error && error.message && error.message.toLowerCase().includes('missing')) {
-            logger.error({ err: error }, 'Email not sent: missing Gmail credentials or misconfiguration');
-            if (debugE2e) console.log('[sendEmail] Missing credentials error:', error.message);
+            logger.error('Email not sent: missing Gmail credentials or misconfiguration');
         } else {
-            logger.error({ err: error }, 'Error sending email', { to });
-            if (debugE2e) console.log('[sendEmail] Error sending email:', error.message);
+            logger.error('Error sending email');
         }
         throw error; // rethrow so callers can handle failures if needed
     }
