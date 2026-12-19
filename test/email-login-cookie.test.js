@@ -9,8 +9,12 @@ vi.mock('../src/auth/auth.js', () => ({
     generateAndSendValidationCode: vi.fn(),
     verifyToken: vi.fn(() => null)
 }));
+vi.mock('../src/auth/session-storage.js', () => ({
+    recordAuthSession: vi.fn()
+}));
 
 import { authenticateUser, generateToken } from '../src/auth/auth.js';
+import { recordAuthSession } from '../src/auth/session-storage.js';
 import registerEmailLoginRoutes from '../src/auth/email-login.js';
 
 describe('email login session cookie', () => {
@@ -39,6 +43,7 @@ describe('email login session cookie', () => {
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual({ memberId: 'member' });
         expect(generateToken).toHaveBeenCalledWith({ _id: 'member' });
+        expect(recordAuthSession).toHaveBeenCalledWith('signed-token', 'email');
 
         const cookie = response.headers.get('set-cookie');
         expect(cookie).toContain('actsix=signed-token');

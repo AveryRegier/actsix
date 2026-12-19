@@ -1,6 +1,7 @@
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { authenticateUser, clearValidationCodesForMemberId, findMemberByEmail, generateToken, generateAndSendValidationCode, verifyToken } from './auth.js';
 import { addContext, follow, getLogger } from '../util/logger.js';
+import { recordAuthSession } from './session-storage.js';
 
 const publicLoginHelpAssetPattern = /^\/help\/(?:behaviors\/login\.md|images\/login-(?:email|code)-form(?:\.mobile)?\.png)$/;
 
@@ -109,6 +110,7 @@ export default function registerEmailLoginRoutes(app) {
         return c.text('Invalid email or validation code', 401);
       }
       const token = generateToken(user);
+      await recordAuthSession(token, 'email');
       setCookie(c, 'actsix', token, {
         path: '/',
         httpOnly: true,

@@ -1,12 +1,15 @@
 import { db } from '../util/sengoClient.js';
+import jwt from 'jsonwebtoken';
 
 export const AUTH_SESSION_COLLECTION = 'auth_sessions';
 const JTI_INDEX_KEYS = { jti: 1 };
 const JTI_INDEX_NAME = 'jti_1';
 const indexInitialization = new WeakMap();
+let authSessionCollection;
 
 export function getAuthSessionCollection() {
-    return db.collection(AUTH_SESSION_COLLECTION);
+    authSessionCollection ||= db.collection(AUTH_SESSION_COLLECTION);
+    return authSessionCollection;
 }
 
 async function createUniqueJtiIndex(collection) {
@@ -34,4 +37,31 @@ export function ensureAuthSessionIndexes(collection = getAuthSessionCollection()
         indexInitialization.set(collection, initialization);
     }
     return indexInitialization.get(collection);
+}
+
+export async function recordAuthSession(token, authMethod, collection = getAuthSessionCollection()) {
+    const decoded = jwt.decode(token);
+    if (!decoded || typeof decoded === 'string'
+        || typeof decoded.jti !== 'string'
+        || typeof decoded.id !== 'string'
+        || typeof decoded.exp !== 'number'
+        || !Number.isInteger(decoded.sessionVersion)) {
+        throw new Error('Cannot create session record from invalid token claims.');
+    }
+
+    await ensureAuthSessionIndexes(collection);
+    const now = new Date().toISOString();
+    await collection.insertOne({
+        _id: decoded.jti,
+        jti: decoded.jti,
+        memberId: decoded.id,
+        sessionVersion: decoded.sessionVersion,
+        authMethod,
+        createdAt: now,
+        expiresAt: decoded.exp * 1000,
+        revokedAt: null,
+        revokedReason: null
+    });
+
+    return decoded;
 }
