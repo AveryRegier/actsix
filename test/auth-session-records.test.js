@@ -104,7 +104,7 @@ describe('auth session records', () => {
         expect(findMember).toHaveBeenCalledOnce();
     });
 
-    it('refreshes cached validation after the short TTL expires', async () => {
+    it('keeps validation cached until the session expires', async () => {
         const collection = {
             findOne: vi.fn(async () => ({
                 jti: 'expiring-cache-session',
@@ -140,9 +140,14 @@ describe('auth session records', () => {
             findMember,
             now: 7_000
         });
+        await validateAuthSession(decoded, {
+            collection,
+            findMember,
+            now: 120_000
+        });
 
         expect(collection.findOne).toHaveBeenCalledTimes(2);
-        expect(findMember).toHaveBeenCalledTimes(2);
+        expect(findMember).toHaveBeenCalledOnce();
     });
 
     it('evicts the least recently used validation when the cache is full', async () => {

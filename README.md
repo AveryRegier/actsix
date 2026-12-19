@@ -128,10 +128,9 @@ Required / commonly used environment variables
 - `GMAIL_FROM_ADDRESS` — address used as the sender for outgoing mail
 - `GMAIL_APP_PASSWORD` — app password for the Gmail account used to send mail
 - `GENERATION_API_KEY` — API key for optional content-generation features
-- `AUTH_SESSION_CACHE_TTL_MS` — local session-validation cache TTL in milliseconds (default: `5000`)
-- `AUTH_SESSION_CACHE_MAX_ENTRIES` — maximum local validated-session cache entries (default: `10000`)
+- `AUTH_SESSION_CACHE_MAX_ENTRIES` — maximum local validated-session cache entries (default: `256`)
 
-Session revocations invalidate matching entries immediately in the current warm process. Other warm processes accept revocation after, at most, the configured cache TTL.
+Valid sessions remain cached for the life of the Node/Lambda instance, until session expiry, explicit eviction, or cache-capacity eviction. Revocations invalidate matching entries immediately in the process that performs the revocation. Other warm Lambda instances may retain the cached identity until they recycle.
 
 Notes
 

@@ -6,21 +6,13 @@ export const AUTH_SESSION_COLLECTION = 'auth_sessions';
 const JTI_INDEX_KEYS = { jti: 1 };
 const JTI_INDEX_NAME = 'jti_1';
 const indexInitialization = new WeakMap();
-const DEFAULT_VALIDATION_CACHE_TTL_MS = 5_000;
-const DEFAULT_VALIDATION_CACHE_MAX_ENTRIES = 10_000;
+const DEFAULT_VALIDATION_CACHE_MAX_ENTRIES = 256;
 const validationCache = new Map();
 let authSessionCollection;
 
 function positiveInteger(value, fallback) {
     const parsed = Number.parseInt(value, 10);
     return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
-}
-
-function validationCacheTtlMs() {
-    return positiveInteger(
-        process.env.AUTH_SESSION_CACHE_TTL_MS,
-        DEFAULT_VALIDATION_CACHE_TTL_MS
-    );
 }
 
 function validationCacheMaxEntries() {
@@ -48,15 +40,11 @@ function cachedValidation(decoded, now) {
     return cached.value;
 }
 
-function cacheValidation(decoded, authenticated, now) {
+function cacheValidation(decoded, authenticated) {
     const { session } = authenticated;
-    const expiresAt = Math.min(
-        now + validationCacheTtlMs(),
-        session.expiresAt
-    );
     validationCache.delete(decoded.jti);
     validationCache.set(decoded.jti, {
-        expiresAt,
+        expiresAt: session.expiresAt,
         memberId: decoded.id,
         sessionVersion: decoded.sessionVersion,
         session,
@@ -185,7 +173,7 @@ export async function validateAuthSession(decoded, {
     }
 
     const authenticated = { member, session };
-    cacheValidation(decoded, authenticated, now);
+    cacheValidation(decoded, authenticated);
     return authenticated;
 }
 
