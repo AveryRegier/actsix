@@ -112,14 +112,20 @@ async function loadContactHistory() {
 
         const contactsSection = document.createElement('div');
         contactsSection.className = 'section';
-        contactsSection.innerHTML = `
-            <div class="household-section-header">
-                <h2>Contact History</h2>
-                <a href="record-contact.html?householdId=${currentHouseholdId}" class="section-button" title="Record Contact">
-                    <span>Record Contact</span>
-                </a>
-            </div>
-        `;
+        const contactsHeader = document.createElement('div');
+        contactsHeader.className = 'household-section-header';
+        const contactsHeading = document.createElement('h2');
+        contactsHeading.textContent = 'Contact History';
+        const recordContactLink = document.createElement('a');
+        recordContactLink.href = `record-contact.html?householdId=${encodeURIComponent(currentHouseholdId)}`;
+        recordContactLink.className = 'section-button';
+        recordContactLink.title = 'Record Contact';
+        const recordContactLabel = document.createElement('span');
+        recordContactLabel.textContent = 'Record Contact';
+        recordContactLink.appendChild(recordContactLabel);
+        contactsHeader.appendChild(contactsHeading);
+        contactsHeader.appendChild(recordContactLink);
+        contactsSection.appendChild(contactsHeader);
 
         if (contacts.count > 0) {
             const contactsTable = document.createElement('table');
@@ -163,7 +169,9 @@ async function loadContactHistory() {
             `;
             contactsSection.appendChild(contactsTable);
         } else {
-            contactsSection.innerHTML += '<p>No contact history available.</p>';
+            const emptyMessage = document.createElement('p');
+            emptyMessage.textContent = 'No contact history available.';
+            contactsSection.appendChild(emptyMessage);
         }
 
         document.getElementById('householdContent').appendChild(contactsSection);

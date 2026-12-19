@@ -270,17 +270,25 @@ async function loadParticipants() {
         const response = await fetch('api/participants');
         const participants = await response.json();
         const participantList = document.getElementById('participantList');
-        var participantItems = [];
+        while (participantList.firstChild) {
+            participantList.removeChild(participantList.firstChild);
+        }
         for (var i = 0; i < participants.participants.length; i++) {
             var p = participants.participants[i];
-            participantItems.push(
-                '<div class="member-item">' +
-                '<input type="checkbox" id="participant-' + p._id + '" name="participantId" value="' + p._id + '">' +
-                '<label for="participant-' + p._id + '">' + p.firstName + ' ' + p.lastName + ' (' + p.role + ')</label>' +
-                '</div>'
-            );
+            var participantItem = document.createElement('div');
+            participantItem.className = 'member-item';
+            var participantInput = document.createElement('input');
+            participantInput.type = 'checkbox';
+            participantInput.id = 'participant-' + p._id;
+            participantInput.name = 'participantId';
+            participantInput.value = p._id;
+            var participantLabel = document.createElement('label');
+            participantLabel.htmlFor = participantInput.id;
+            participantLabel.textContent = p.firstName + ' ' + p.lastName + ' (' + p.role + ')';
+            participantItem.appendChild(participantInput);
+            participantItem.appendChild(participantLabel);
+            participantList.appendChild(participantItem);
         }
-        participantList.innerHTML = participantItems.join('');
     } catch (error) {
         console.error('Error loading participants:', error);
     }
@@ -305,12 +313,22 @@ function addSelectedParticipant() {
             }
         }
         if (!isExisting) {
-            var participantName = document.querySelector('label[for="' + sp.id + '"]').textContent;
-            deaconsSection.innerHTML +=
-                '<div class="member-item">' +
-                '<input type="checkbox" id="' + sp.id + '" name="deaconId" value="' + sp.value + '" checked>' +
-                '<label for="' + sp.id + '">' + participantName + '</label>' +
-                '</div>';
+            var selectedParticipantLabel = sp.parentElement.querySelector('label');
+            var participantName = selectedParticipantLabel ? selectedParticipantLabel.textContent : '';
+            var participantItem = document.createElement('div');
+            participantItem.className = 'member-item';
+            var participantInput = document.createElement('input');
+            participantInput.type = 'checkbox';
+            participantInput.id = sp.id;
+            participantInput.name = 'deaconId';
+            participantInput.value = sp.value;
+            participantInput.checked = true;
+            var participantLabel = document.createElement('label');
+            participantLabel.htmlFor = participantInput.id;
+            participantLabel.textContent = participantName;
+            participantItem.appendChild(participantInput);
+            participantItem.appendChild(participantLabel);
+            deaconsSection.appendChild(participantItem);
         }
     }
     closeParticipantModal();
