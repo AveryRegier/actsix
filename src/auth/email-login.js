@@ -1,4 +1,4 @@
-import { deleteCookie, getCookie } from 'hono/cookie';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { authenticateUser, clearValidationCodesForMemberId, findMemberByEmail, generateToken, generateAndSendValidationCode, verifyToken } from './auth.js';
 import { addContext, follow, getLogger } from '../util/logger.js';
 
@@ -109,7 +109,14 @@ export default function registerEmailLoginRoutes(app) {
         return c.text('Invalid email or validation code', 401);
       }
       const token = generateToken(user);
-      return c.json({ token, memberId: user._id });
+      setCookie(c, 'actsix', token, {
+        path: '/',
+        httpOnly: true,
+        secure: true,
+        sameSite: 'Lax',
+        maxAge: 361 * 24 * 60 * 60
+      });
+      return c.json({ memberId: user._id });
     } catch (error) {
       logger.error(error, 'Error during email login:');
       return c.text('Internal server error', 500);
@@ -164,6 +171,8 @@ export default function registerEmailLoginRoutes(app) {
 <head>
   <title>Signing out...</title>
   <script>
+    try { localStorage.removeItem('authToken'); } catch (e) {}
+    try { localStorage.removeItem('memberId'); } catch (e) {}
     try { sessionStorage.removeItem('actsix.siteNav'); } catch (e) {}
     window.location.href = '/email-login.html';
   </script>

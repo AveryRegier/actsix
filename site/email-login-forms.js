@@ -159,17 +159,10 @@ export function initializeEmailLoginForms() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, validationCode: code })
             });
-            console.log('[validationForm.onsubmit] Validation successful, received token');
+            console.log('[validationForm.onsubmit] Validation successful');
             try {
-                localStorage.setItem('authToken', data.token);
+                localStorage.removeItem('authToken');
                 localStorage.setItem('memberId', data.memberId);
-                const expires = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toUTCString();
-                const attrs = [`expires=${expires}`, 'path=/', isEmbedded() ? 'SameSite=None' : 'SameSite=Lax'];
-                if (location.protocol === 'https:') attrs.push('Secure');
-                document.cookie = `actsix=${encodeURIComponent(data.token)}; ${attrs.join('; ')}`;
-                if (!document.cookie.split(';').some(part => part.trim() === `actsix=${encodeURIComponent(data.token)}`)) {
-                    throw new Error('Your browser blocked the login cookie.');
-                }
             } catch (err) {
                 showStorageError(`Unable to save your login: ${err.message}`);
                 return;

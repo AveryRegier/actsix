@@ -1,0 +1,75 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Hono } from 'hono';
+
+vi.mock('../src/auth/auth.js', () => ({
+    authenticateUser: vi.fn(),
+    clearValidationCodesForMemberId: vi.fn(),
+    findMemberByEmail: vi.fn(),
+    generateToken: vi.fn(() => 'signed-token'),
+    generateAndSendValidationCode: vi.fn(),
+    verifyToken: vi.fn(() => null)
+}));
+
+import { authenticateUser, generateToken } from '../src/auth/auth.js';
+import registerEmailLoginRoutes from '../src/auth/email-login.js';
+
+describe('email login session cookie', () => {
+    let app;
+
+    beforeEach(() => {
+        authenticateUser.mockReset();
+        generateToken.mockClear();
+        app = new Hono();
+        registerEmailLoginRoutes(app);
+    });
+
+    afterEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('sets an HttpOnly secure cookie without returning the token', async () => {
+        authenticateUser.mockResolvedValue({ _id: 'member' });
+
+        const response = await app.request('https://app.example.test/email-validate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: 'member@example.test', validationCode: '123456' })
+        });
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ memberId: 'member' });
+        expect(generateToken).toHaveBeenCalledWith({ _id: 'member' });
+
+        const cookie = response.headers.get('set-cookie');
+        expect(cookie).toContain('actsix=signed-token');
+        expect(cookie).toContain('Path=/');
+        expect(cookie).toContain('Max-Age=31190400');
+        expect(cookie).toContain('HttpOnly');
+        expect(cookie).toContain('Secure');
+        expect(cookie).toContain('SameSite=Lax');
+    });
+
+    it('does not set a cookie for an invalid validation code', async () => {
+        authenticateUser.mockResolvedValue(null);
+
+        const response = await app.request('https://app.example.test/email-validate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: 'member@example.test', validationCode: 'wrong' })
+        });
+
+        expect(response.status).toBe(401);
+        expect(response.headers.get('set-cookie')).toBeNull();
+        expect(generateToken).not.toHaveBeenCalled();
+    });
+
+    it('removes legacy localStorage credentials during signout', async () => {
+        const response = await app.request('https://app.example.test/signout');
+
+        expect(response.status).toBe(200);
+        const body = await response.text();
+        expect(body).toContain("localStorage.removeItem('authToken')");
+        expect(body).toContain("localStorage.removeItem('memberId')");
+        expect(response.headers.get('set-cookie')).toContain('actsix=;');
+    });
+});

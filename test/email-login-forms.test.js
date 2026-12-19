@@ -44,7 +44,7 @@ describe('email login storage', () => {
         vi.stubGlobal('window', pageWindow);
         vi.stubGlobal('document', document);
         vi.stubGlobal('location', { protocol: 'https:' });
-        vi.stubGlobal('localStorage', { setItem: vi.fn() });
+        vi.stubGlobal('localStorage', { setItem: vi.fn(), removeItem: vi.fn() });
         vi.stubGlobal('alert', vi.fn());
         vi.spyOn(console, 'log').mockImplementation(() => {});
         vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -56,20 +56,25 @@ describe('email login storage', () => {
         vi.unstubAllGlobals();
     });
 
-    it('sets a secure cross-site cookie and redirects after embedded login', async () => {
-        apiFetch.mockResolvedValue({ token: 'token', memberId: 'member' });
+    it('relies on the server cookie and redirects after embedded login', async () => {
+        apiFetch.mockResolvedValue({ memberId: 'member' });
         initializeEmailLoginForms();
         await elements.validationForm.onsubmit({ preventDefault() {} });
-        expect(writes.at(-1)).toContain('SameSite=None; Secure');
+        expect(writes).toHaveLength(0);
+        expect(localStorage.removeItem).toHaveBeenCalledWith('authToken');
+        expect(localStorage.setItem).toHaveBeenCalledWith('memberId', 'member');
         expect(pageWindow.location.href).toBe('/');
     });
 
-    it('preserves SameSite=Lax for top-level login', async () => {
+    it('redirects after top-level login without handling the token', async () => {
         pageWindow.top = pageWindow.self;
-        apiFetch.mockResolvedValue({ token: 'token', memberId: 'member' });
+        apiFetch.mockResolvedValue({ memberId: 'member' });
         initializeEmailLoginForms();
         await elements.validationForm.onsubmit({ preventDefault() {} });
-        expect(writes.at(-1)).toContain('SameSite=Lax; Secure');
+        expect(apiFetch).toHaveBeenCalledWith('/email-validate', expect.objectContaining({
+            method: 'POST'
+        }));
+        expect(writes).toHaveLength(0);
         expect(pageWindow.location.href).toBe('/');
     });
 
@@ -96,15 +101,6 @@ describe('email login storage', () => {
         expect(apiFetch).not.toHaveBeenCalled();
         expect(elements.loginStorageError.hidden).toBe(false);
         expect(elements.loginStorageErrorMessage.textContent).toContain('did not grant cookie access');
-    });
-
-    it('does not redirect when the login cookie is blocked', async () => {
-        allowCookies = false;
-        apiFetch.mockResolvedValue({ token: 'token', memberId: 'member' });
-        initializeEmailLoginForms();
-        await elements.validationForm.onsubmit({ preventDefault() {} });
-        expect(pageWindow.location.href).toBe('');
-        expect(elements.loginStorageErrorMessage.textContent).toContain('blocked the login cookie');
     });
 
     it('rejects insecure embedded contexts', async () => {
