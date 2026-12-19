@@ -1,5 +1,6 @@
 
 import jwt from 'jsonwebtoken';
+import { randomUUID } from 'node:crypto';
 import { safeCollectionFind, safeCollectionUpdate } from '../util/helpers.js';
 import { getLogger } from '../util/logger.js';
 import { sendEmail as _origSendEmail, sendEmail } from '../util/email.js';
@@ -74,8 +75,15 @@ export function roleForTags(tags = []) {
 export function generateToken(user) {
     const tags = (user.tags || []);
     const role = roleForTags(tags);
+    const sessionVersion = Number.isInteger(user.sessionVersion) && user.sessionVersion >= 0
+        ? user.sessionVersion
+        : 0;
 
-    const token = jwt.sign({ id: user._id, email: user.email, role }, process.env.JWT_SECRET, { expiresIn: '361d' });
+    const token = jwt.sign(
+        { id: user._id, email: user.email, role, sessionVersion },
+        process.env.JWT_SECRET,
+        { expiresIn: '361d', jwtid: randomUUID() }
+    );
     return token;
 }
 
