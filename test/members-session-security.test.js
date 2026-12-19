@@ -24,6 +24,10 @@ vi.mock('../src/util/helpers.js', () => ({
 }));
 
 import registerMemberRoutes from '../src/api/members.js';
+import {
+    clearAuthSessionCache,
+    validateAuthSession
+} from '../src/auth/session-storage.js';
 
 function appForRole(role) {
     const app = new Hono();
@@ -53,6 +57,7 @@ function updateRequest(app, tags, email) {
 
 describe('member security tag session invalidation', () => {
     beforeEach(() => {
+        clearAuthSessionCache();
         safeCollectionUpdate.mockReset();
         safeCollectionUpdate.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
         safeCollectionInsert.mockReset();
@@ -60,12 +65,32 @@ describe('member security tag session invalidation', () => {
     });
 
     it('bumps session version when a privileged tag is changed', async () => {
+        const collection = {
+            findOne: vi.fn(async () => ({
+                jti: 'cached-role-session',
+                memberId: 'member',
+                sessionVersion: 4,
+                revokedAt: null,
+                expiresAt: Date.now() + 60_000
+            }))
+        };
+        const decoded = {
+            id: 'member',
+            jti: 'cached-role-session',
+            sessionVersion: 4
+        };
+        const findMember = vi.fn(async () => ({ ...existingMember }));
+        await validateAuthSession(decoded, { collection, findMember });
+
         const response = await updateRequest(appForRole('deacon'), ['member']);
 
         expect(response.status).toBe(200);
         const update = safeCollectionUpdate.mock.calls[0][2].$set;
         expect(update.tags).toEqual(['member']);
         expect(update.sessionVersion).toBeGreaterThan(4);
+
+        await validateAuthSession(decoded, { collection, findMember });
+        expect(collection.findOne).toHaveBeenCalledTimes(2);
     });
 
     it('bumps session version when a member becomes deceased', async () => {

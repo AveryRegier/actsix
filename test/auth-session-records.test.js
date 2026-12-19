@@ -2,7 +2,13 @@ import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import jwt from 'jsonwebtoken';
 import { S3BucketSimulator } from './harness/s3-bucket-simulator.js';
-import { recordAuthSession, revokeAllAuthSessions, revokeAuthSession, validateAuthSession } from '../src/auth/session-storage.js';
+import {
+    clearAuthSessionCache,
+    recordAuthSession,
+    revokeAllAuthSessions,
+    revokeAuthSession,
+    validateAuthSession
+} from '../src/auth/session-storage.js';
 
 const require = createRequire(import.meta.url);
 const { SengoClient } = require('sengo');
@@ -15,6 +21,7 @@ describe('auth session records', () => {
     beforeEach(() => {
         originalSecret = process.env.JWT_SECRET;
         process.env.JWT_SECRET = 'test-secret';
+        clearAuthSessionCache();
     });
 
     afterEach(() => {
@@ -56,6 +63,121 @@ describe('auth session records', () => {
         await expect(recordAuthSession('not-a-token', 'email')).rejects.toThrow(
             'Cannot create session record from invalid token claims.'
         );
+    });
+
+    it('reuses successful session validation from bounded local memory', async () => {
+        const session = {
+            jti: 'cached-session',
+            memberId: 'member',
+            sessionVersion: 0,
+            revokedAt: null,
+            expiresAt: 120_000
+        };
+        const member = {
+            _id: 'member',
+            sessionVersion: 0,
+            tags: ['deacon']
+        };
+        const collection = {
+            findOne: vi.fn(async () => session)
+        };
+        const findMember = vi.fn(async () => member);
+        const decoded = {
+            id: 'member',
+            jti: 'cached-session',
+            sessionVersion: 0
+        };
+
+        const first = await validateAuthSession(decoded, {
+            collection,
+            findMember,
+            now: 1_000
+        });
+        const second = await validateAuthSession(decoded, {
+            collection,
+            findMember,
+            now: 2_000
+        });
+
+        expect(second).toBe(first);
+        expect(collection.findOne).toHaveBeenCalledOnce();
+        expect(findMember).toHaveBeenCalledOnce();
+    });
+
+    it('refreshes cached validation after the short TTL expires', async () => {
+        const collection = {
+            findOne: vi.fn(async () => ({
+                jti: 'expiring-cache-session',
+                memberId: 'member',
+                sessionVersion: 0,
+                revokedAt: null,
+                expiresAt: 120_000
+            }))
+        };
+        const findMember = vi.fn(async () => ({
+            _id: 'member',
+            sessionVersion: 0,
+            tags: ['deacon']
+        }));
+        const decoded = {
+            id: 'member',
+            jti: 'expiring-cache-session',
+            sessionVersion: 0
+        };
+
+        await validateAuthSession(decoded, {
+            collection,
+            findMember,
+            now: 1_000
+        });
+        await validateAuthSession(decoded, {
+            collection,
+            findMember,
+            now: 2_000
+        });
+        await validateAuthSession(decoded, {
+            collection,
+            findMember,
+            now: 7_000
+        });
+
+        expect(collection.findOne).toHaveBeenCalledTimes(2);
+        expect(findMember).toHaveBeenCalledTimes(2);
+    });
+
+    it('evicts the least recently used validation when the cache is full', async () => {
+        const originalMaxEntries = process.env.AUTH_SESSION_CACHE_MAX_ENTRIES;
+        process.env.AUTH_SESSION_CACHE_MAX_ENTRIES = '2';
+        const collection = {
+            findOne: vi.fn(async ({ jti }) => ({
+                jti,
+                memberId: 'member',
+                sessionVersion: 0,
+                revokedAt: null,
+                expiresAt: 120_000
+            }))
+        };
+        const findMember = vi.fn(async () => ({
+            _id: 'member',
+            sessionVersion: 0,
+            tags: ['deacon']
+        }));
+        const decoded = jti => ({ id: 'member', jti, sessionVersion: 0 });
+
+        try {
+            await validateAuthSession(decoded('session-a'), { collection, findMember, now: 1_000 });
+            await validateAuthSession(decoded('session-b'), { collection, findMember, now: 1_000 });
+            await validateAuthSession(decoded('session-c'), { collection, findMember, now: 1_000 });
+            await validateAuthSession(decoded('session-a'), { collection, findMember, now: 2_000 });
+
+            expect(collection.findOne).toHaveBeenCalledTimes(4);
+        } finally {
+            if (originalMaxEntries === undefined) {
+                delete process.env.AUTH_SESSION_CACHE_MAX_ENTRIES;
+            } else {
+                process.env.AUTH_SESSION_CACHE_MAX_ENTRIES = originalMaxEntries;
+            }
+        }
     });
 
     it('rejects malformed or unknown session identifiers before member lookup', async () => {
@@ -195,9 +317,10 @@ describe('auth session records', () => {
         try {
             await recordAuthSession(first, 'email', collection);
             await recordAuthSession(second, 'email', collection);
+            const findMember = async memberId => ({ _id: memberId, sessionVersion: 0 });
+            await validateAuthSession(jwt.decode(first), { collection, findMember });
             expect(await revokeAuthSession('session-a', 'signout', collection)).toBe(true);
 
-            const findMember = async memberId => ({ _id: memberId, sessionVersion: 0 });
             expect(await validateAuthSession(jwt.decode(first), { collection, findMember })).toBeNull();
             expect(await validateAuthSession(jwt.decode(second), { collection, findMember })).toMatchObject({
                 session: { jti: 'session-b' }
@@ -227,6 +350,9 @@ describe('auth session records', () => {
         try {
             await recordAuthSession(first, 'email', collection);
             await recordAuthSession(second, 'email', collection);
+            const findCachedMember = vi.fn(async () => member);
+            await validateAuthSession(jwt.decode(first), { collection, findMember: findCachedMember });
+            await validateAuthSession(jwt.decode(second), { collection, findMember: findCachedMember });
             const updateMember = vi.fn(async (memberId, sessionVersion) => {
                 member = { _id: memberId, sessionVersion };
                 return { matchedCount: 1, modifiedCount: 1 };
@@ -239,6 +365,7 @@ describe('auth session records', () => {
 
             expect(nextVersion).toBeGreaterThan(7);
             expect(updateMember).toHaveBeenCalledOnce();
+            expect(findCachedMember).toHaveBeenCalledTimes(2);
             expect(await collection.countDocuments({ memberId: 'member' })).toBe(2);
             expect(await validateAuthSession(jwt.decode(first), {
                 collection,

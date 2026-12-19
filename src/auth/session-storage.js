@@ -6,7 +6,89 @@ export const AUTH_SESSION_COLLECTION = 'auth_sessions';
 const JTI_INDEX_KEYS = { jti: 1 };
 const JTI_INDEX_NAME = 'jti_1';
 const indexInitialization = new WeakMap();
+const DEFAULT_VALIDATION_CACHE_TTL_MS = 5_000;
+const DEFAULT_VALIDATION_CACHE_MAX_ENTRIES = 10_000;
+const validationCache = new Map();
 let authSessionCollection;
+
+function positiveInteger(value, fallback) {
+    const parsed = Number.parseInt(value, 10);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function validationCacheTtlMs() {
+    return positiveInteger(
+        process.env.AUTH_SESSION_CACHE_TTL_MS,
+        DEFAULT_VALIDATION_CACHE_TTL_MS
+    );
+}
+
+function validationCacheMaxEntries() {
+    return positiveInteger(
+        process.env.AUTH_SESSION_CACHE_MAX_ENTRIES,
+        DEFAULT_VALIDATION_CACHE_MAX_ENTRIES
+    );
+}
+
+function cachedValidation(decoded, now) {
+    const cached = validationCache.get(decoded.jti);
+    if (!cached) {
+        return null;
+    }
+    if (cached.expiresAt <= now
+        || cached.session.expiresAt <= now
+        || cached.memberId !== decoded.id
+        || cached.sessionVersion !== decoded.sessionVersion) {
+        validationCache.delete(decoded.jti);
+        return null;
+    }
+
+    validationCache.delete(decoded.jti);
+    validationCache.set(decoded.jti, cached);
+    return cached.value;
+}
+
+function cacheValidation(decoded, authenticated, now) {
+    const { session } = authenticated;
+    const expiresAt = Math.min(
+        now + validationCacheTtlMs(),
+        session.expiresAt
+    );
+    validationCache.delete(decoded.jti);
+    validationCache.set(decoded.jti, {
+        expiresAt,
+        memberId: decoded.id,
+        sessionVersion: decoded.sessionVersion,
+        session,
+        value: authenticated
+    });
+
+    const maxEntries = validationCacheMaxEntries();
+    while (validationCache.size > maxEntries) {
+        validationCache.delete(validationCache.keys().next().value);
+    }
+}
+
+export function invalidateAuthSessionCache(jti) {
+    if (typeof jti === 'string' && jti) {
+        validationCache.delete(jti);
+    }
+}
+
+export function invalidateMemberAuthSessionCache(memberId) {
+    if (!memberId) {
+        return;
+    }
+    for (const [jti, cached] of validationCache) {
+        if (cached.memberId === memberId) {
+            validationCache.delete(jti);
+        }
+    }
+}
+
+export function clearAuthSessionCache() {
+    validationCache.clear();
+}
 
 export function getAuthSessionCollection() {
     authSessionCollection ||= db.collection(AUTH_SESSION_COLLECTION);
@@ -69,7 +151,8 @@ export async function recordAuthSession(token, authMethod, collection = getAuthS
 
 export async function validateAuthSession(decoded, {
     collection = getAuthSessionCollection(),
-    findMember = memberId => safeCollectionFindOne('members', { _id: memberId })
+    findMember = memberId => safeCollectionFindOne('members', { _id: memberId }),
+    now = Date.now()
 } = {}) {
     if (!decoded
         || typeof decoded.jti !== 'string'
@@ -78,13 +161,18 @@ export async function validateAuthSession(decoded, {
         return null;
     }
 
+    const cached = cachedValidation(decoded, now);
+    if (cached) {
+        return cached;
+    }
+
     const session = await collection.findOne({ jti: decoded.jti });
     if (!session
         || session.memberId !== decoded.id
         || session.sessionVersion !== decoded.sessionVersion
         || session.revokedAt !== null
         || typeof session.expiresAt !== 'number'
-        || session.expiresAt <= Date.now()) {
+        || session.expiresAt <= now) {
         return null;
     }
 
@@ -96,7 +184,9 @@ export async function validateAuthSession(decoded, {
         return null;
     }
 
-    return { member, session };
+    const authenticated = { member, session };
+    cacheValidation(decoded, authenticated, now);
+    return authenticated;
 }
 
 export async function revokeAuthSession(jti, revokedReason = 'signout', collection = getAuthSessionCollection()) {
@@ -113,7 +203,11 @@ export async function revokeAuthSession(jti, revokedReason = 'signout', collecti
             }
         }
     );
-    return result?.matchedCount === 1;
+    const revoked = result?.matchedCount === 1;
+    if (revoked) {
+        invalidateAuthSessionCache(jti);
+    }
+    return revoked;
 }
 
 export function currentSessionVersion(member) {
@@ -167,5 +261,6 @@ export async function revokeAllAuthSessions(memberId, {
     if (result?.matchedCount !== 1 && result?.modifiedCount !== 1) {
         throw new Error(`Could not revoke sessions for member ${memberId}.`);
     }
+    invalidateMemberAuthSessionCache(memberId);
     return nextVersion;
 }

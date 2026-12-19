@@ -4,7 +4,10 @@ import { safeCollectionFind, safeCollectionInsert, safeCollectionUpdate } from '
 import { verifyRole } from '../auth/auth.js';
 import { tags } from '../util/tags.js';
 import { normalizeSupportLinks } from '../util/support-links.js';
-import { sessionVersionAfterTagChange } from '../auth/session-storage.js';
+import {
+  invalidateMemberAuthSessionCache,
+  sessionVersionAfterTagChange
+} from '../auth/session-storage.js';
 import { normalizeEmailAddress } from '../auth/email-normalization.js';
 
 function validationErrorResponse(c, message, statusCode = 400) {
@@ -375,6 +378,10 @@ export default function registerMemberRoutes(app) {
         // The client will redirect, so no need to send a different message.
       } else if (result.modifiedCount === 0) {
         return validationErrorResponse(c, 'No changes were made', 400);
+      }
+
+      if (updateData.sessionVersion !== existingMember.sessionVersion) {
+        invalidateMemberAuthSessionCache(memberId);
       }
 
       return c.json({ message: 'Member updated successfully', member: updateData });
