@@ -4,6 +4,7 @@ import { safeCollectionFind, safeCollectionInsert, safeCollectionUpdate } from '
 import { verifyRole } from '../auth/auth.js';
 import { tags } from '../util/tags.js';
 import { normalizeSupportLinks } from '../util/support-links.js';
+import { sessionVersionAfterTagChange } from '../auth/session-storage.js';
 
 function validationErrorResponse(c, message, statusCode = 400) {
   throw new ApiError(message, statusCode);
@@ -341,9 +342,11 @@ export default function registerMemberRoutes(app) {
       }
       // only other deacons can modify tags as they allow secure access to the site
       const role = c.req.role; // Assuming role is set in the request
-      if(memberAccessRoles.includes(role)) {
-        updateData.tags = body.tags || [];
-      }
+      const nextTags = memberAccessRoles.includes(role) && Array.isArray(body.tags)
+        ? body.tags
+        : existingMember.tags || [];
+      updateData.tags = nextTags;
+      updateData.sessionVersion = sessionVersionAfterTagChange(existingMember, nextTags);
 
       if (body.birthDate) {
         delete updateData.age;

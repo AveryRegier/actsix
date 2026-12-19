@@ -120,6 +120,31 @@ export function currentSessionVersion(member) {
         : 0;
 }
 
+const SECURITY_TAGS = new Set([
+    'deacon',
+    'deaconess',
+    'elder',
+    'staff',
+    'usher',
+    'helper',
+    'admin',
+    'deceased'
+]);
+
+function securityTags(memberTags = []) {
+    return [...new Set(memberTags.filter(tag => SECURITY_TAGS.has(tag)))].sort();
+}
+
+export function sessionVersionAfterTagChange(member, nextTags) {
+    const currentVersion = currentSessionVersion(member);
+    const currentSecurityTags = securityTags(member?.tags);
+    const nextSecurityTags = securityTags(nextTags);
+    if (JSON.stringify(currentSecurityTags) === JSON.stringify(nextSecurityTags)) {
+        return currentVersion;
+    }
+    return Math.max(Date.now(), currentVersion + 1);
+}
+
 export async function revokeAllAuthSessions(memberId, {
     findMember = id => safeCollectionFindOne('members', { _id: id }),
     updateMember = (id, sessionVersion) => safeCollectionUpdate(
