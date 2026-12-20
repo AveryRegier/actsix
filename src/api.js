@@ -46,7 +46,7 @@ const mimeTypes = {
 }
 
 function addMobileFrameScript(html) {
-  return html.replace('</head>', '    <script defer src="/mobile-frame.js"></script>\n</head>')
+  return html.replace('</head>', '    <link rel="stylesheet" href="/mobile-frame.css">\n    <script defer src="/mobile-frame.js"></script>\n</head>')
 }
 
 // Static file serving middleware

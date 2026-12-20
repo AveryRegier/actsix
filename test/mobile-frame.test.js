@@ -26,12 +26,13 @@ function renderMobileLink({ embedded = true, coarse = true, width = 390 } = {}) 
 }
 
 describe('mobile frame script', () => {
-  it('is included in static and rendered HTML pages', async () => {
+  it('includes the script and styling in static and rendered HTML pages', async () => {
     const app = createApp()
     for (const path of ['/email-login.html', '/help.html?page=login']) {
       const response = await app.request(path)
       expect(response.status).toBe(200)
       const html = await response.text()
+      expect(html).toContain('<link rel="stylesheet" href="/mobile-frame.css">')
       expect(html).toContain('<script defer src="/mobile-frame.js"></script>')
     }
   })
@@ -42,10 +43,17 @@ describe('mobile frame script', () => {
     expect(response.headers.get('content-type')).toContain('application/javascript')
   })
 
+  it('serves the shared styling', async () => {
+    const response = await createApp().request('/mobile-frame.css')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toContain('text/css')
+  })
+
   it('links embedded mobile visitors to the current page in the top window', () => {
     const links = renderMobileLink()
     expect(links).toHaveLength(1)
     expect(links[0]).toMatchObject({
+      className: 'mobile-frame-link',
       href: 'https://app.example.test/help.html?page=login',
       target: '_top',
       textContent: 'Open mobile site'
