@@ -391,6 +391,7 @@ This document describes what each API endpoint is used for and the input/output 
   - None.
 - Output:
   - 200: `Array<{ event, definition, signup }>`
+  - `event.assignedPositionIds` contains assigned position IDs for the event, without member details.
   - 401: unauthorized when member context missing
   - 500: signup or event lookup failed
 

@@ -189,7 +189,10 @@ async function seedCancellableEvents(post, staff) {
     title: 'E2E Signup Toggle',
     allowedRoles: ['deacon', 'staff'],
     assignmentRoles: ['deacon', 'staff'],
-    defaultPositions: [{ positionId: '2-FL-B', label: 'Aisle 2 Front Left (B)', priority: 1, isCritical: true }],
+    defaultPositions: [
+      { positionId: '2-FL-A', label: 'Aisle 2 Front Left (A)', priority: 1, isCritical: true },
+      { positionId: '2-FL-B', label: 'Aisle 2 Front Left (B)', priority: 2, isCritical: true },
+    ],
     isActive: true,
   });
   const signupToggleCreated = await staffPost('/api/events', { eventType: 'e2e-signup-toggle', serviceDate: fifthDate, serviceTime: '09:00' });

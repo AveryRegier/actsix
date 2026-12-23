@@ -812,9 +812,12 @@ describe('events API routes', () => {
     expect(result[0].event.status).toMatchObject({
       color: 'yellow', filledCount: 1, criticalFilledCount: 1, openCount: 1
     });
+    expect(result[0].event.assignedPositionIds).toEqual(['P1']);
     expect(result[1].event.status).toMatchObject({
       color: 'red', filledCount: 1, criticalFilledCount: 0
     });
+    expect(result[1].event.assignedPositionIds).toEqual(['P2']);
+    expect(result[2].event.assignedPositionIds).toEqual([]);
     expect(result[2].event.status.filledCount).toBe(0);
     expect(safeCollectionFind.mock.calls.filter(
       ([collectionName]) => collectionName === 'event_signups'

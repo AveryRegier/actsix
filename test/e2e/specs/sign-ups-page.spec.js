@@ -43,9 +43,10 @@ test.describe('sign ups page (site-only)', () => {
     });
     expect(busyState).toEqual({ text: 'Signing Up...', ariaBusy: 'true', allDisabled: true });
 
-    await expect(card.getByText('Your status: Assigned to Aisle 2 Front Left (B)')).toBeVisible();
-    await expect(card.getByRole('img', { name: 'Your assigned aisle: 2' })).toBeVisible();
-    await expect(card.getByText('Filled: 1/1')).toBeVisible();
+    await expect(card.getByText('Your status: Assigned to Aisle 2 Front Left (A)')).toBeVisible();
+    await expect(card.getByRole('img', { name: 'Your assigned aisle: 2; colored areas show your serving sections' })).toBeVisible();
+    await expect(card.locator('.seat-section[data-serving="true"]')).toHaveCount(4);
+    await expect(card.getByText('Filled: 1/2')).toBeVisible();
     await expect(card.locator('.signup-action-btn[data-available="true"]')).toHaveCount(0);
     await expect(card.locator('.signup-action-btn[data-available="false"]')).toBeVisible();
     expect(signupRequests).toHaveLength(1);
@@ -58,13 +59,13 @@ test.describe('sign ups page (site-only)', () => {
     expect(unavailableBusyState).toEqual({ text: 'Marking Unavailable...', disabled: true });
 
     await expect(card.getByText('Your status: Marked unavailable')).toBeVisible();
-    await expect(card.getByText('Filled: 0/1')).toBeVisible();
+    await expect(card.getByText('Filled: 0/2')).toBeVisible();
     await expect(card.locator('.signup-action-btn[data-available="false"]')).toHaveCount(0);
     await expect(card.locator('.signup-action-btn[data-available="true"]')).toBeVisible();
     expect(signupRequests).toHaveLength(2);
 
     await page.goto(`/event-assignments.html?serviceDate=${encodeURIComponent(seed.serviceDate)}`);
-    await expect(page.getByText('Filled: 0/1')).toBeVisible();
+    await expect(page.getByText('Filled: 0/2')).toBeVisible();
     await expect(page.locator('.unavailable-members-callout')).toContainText('Unavailable members:');
     await expect(page.locator('.unavailable-members-callout')).toContainText('SortDeacon');
   });

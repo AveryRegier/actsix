@@ -1624,12 +1624,21 @@ export default function registerEventRoutes(app) {
       const results = [];
       for (const event of futureEvents) {
         const definition = definitionsByEventType.get(event.eventType);
+        const eventSignups = signupsByCalendarId.get(event._id) || [];
+        const assignedPositionIds = [...new Set(eventSignups
+          .filter(signup => signup.isAvailable !== false)
+          .flatMap(signup => Array.isArray(signup.assignedPositionId)
+            ? signup.assignedPositionId
+            : [signup.assignedPositionId])
+          .filter(positionId => positionId !== undefined && positionId !== null && String(positionId).trim())
+          .map(String))];
 
         // Each event becomes an entry, enhanced with signup info
         results.push({
           event: {
             ...event,
-            status: getEventStatusFromCalendarDoc(event, signupsByCalendarId.get(event._id) || [])
+            status: getEventStatusFromCalendarDoc(event, eventSignups),
+            assignedPositionIds
           },
           definition,
           signup: signupByMemberAndCalendar.get(event._id) || null

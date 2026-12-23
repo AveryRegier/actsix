@@ -216,8 +216,11 @@ function renderAssignmentMap(signup, eventDetail) {
     return '';
   }
 
+  var assignedPositionIds = eventDetail.event && Array.isArray(eventDetail.event.assignedPositionIds)
+    ? eventDetail.event.assignedPositionIds
+    : [];
   return getAssignedPositions(signup, eventDetail).map(function(position) {
-    return renderAssignedAisleMap(position.positionId, position.note || '');
+    return renderAssignedAisleMap(position.positionId, position.note || '', assignedPositionIds);
   }).join('');
 }
 
