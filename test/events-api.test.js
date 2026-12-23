@@ -394,6 +394,69 @@ describe('events API routes', () => {
     expect(mockState.event_signups[0].unavailableAt).toBeNull();
   });
 
+  test("PUT signup fills Lord's Supper Full 21 positions in configured priority order", async () => {
+    const { createApp } = await import('../src/api.js');
+    const app = createApp();
+    const eventType = 'lords-supper-full';
+    const positionIds = [
+      '1-FFL', '2-FL-A', '2-FL-B', '3-FCL-A', '3-FCL-B',
+      '4-FC-A', '4-FC-B', '5-FCR-A', '5-FCR-B', '6-FR-A', '6-FR-B', '7-FFR',
+      '8-BFL', '9-BL', '10-SABL', '11-BCL', '12-BC', '13-BCR', '14-SABR', '15-BR', '16-BFR'
+    ];
+    const positionOrder = [
+      '4-FC-A', '3-FCL-A', '5-FCR-A', '2-FL-A', '6-FR-A', '1-FFL', '7-FFR',
+      '10-SABL', '14-SABR', '12-BC', '11-BCL', '13-BCR', '9-BL', '15-BR',
+      '4-FC-B', '3-FCL-B', '5-FCR-B', '2-FL-B', '6-FR-B', '8-BFL', '16-BFR'
+    ];
+    const priorityByPositionId = new Map(positionOrder.map((positionId, index) => [positionId, index + 1]));
+    const defaultPositions = positionIds.map(positionId => ({
+      positionId,
+      label: positionId,
+      priority: priorityByPositionId.get(positionId)
+    }));
+    mockState.event_types.push({
+      _id: 'event_types-full',
+      eventType,
+      title: "Lord's Supper (Full 21)",
+      allowedRoles: ['deacon', 'staff', 'elder', 'usher'],
+      assignmentRoles: ['deacon', 'staff'],
+      defaultPositions,
+      isActive: true
+    });
+    mockState.events.push({
+      _id: 'definition-full-priority',
+      eventType,
+      positions: defaultPositions.map((position, index) => ({ ...position, priority: index + 1 }))
+    });
+    mockState.event_calendar.push({
+      _id: 'calendar-full-priority',
+      eventId: 'definition-full-priority',
+      eventType,
+      serviceDate: '2999-01-01',
+      serviceTime: '08:30'
+    });
+
+    process.env.JWT_SECRET = process.env.JWT_SECRET || 'actsix-e2e-secret';
+    for (const [index, expectedPositionId] of ['4-FC-A', '3-FCL-A', '5-FCR-A'].entries()) {
+      const memberId = `priority-member-${index}`;
+      const token = jwt.sign(
+        { id: memberId, email: `${memberId}@example.com`, role: 'deacon', aud: 'actsix-server' },
+        process.env.JWT_SECRET
+      );
+      const response = await app.request('/api/events/calendar-full-priority/signup', {
+        method: 'PUT',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({ isAvailable: true })
+      });
+
+      expect(response.status).toBe(200);
+      expect(mockState.event_signups[index].assignedPositionId).toBe(expectedPositionId);
+    }
+  });
+
   test('PUT unavailable treats concurrent duplicate-key insert as success and clears winning position', async () => {
     const { createApp } = await import('../src/api.js');
     const app = createApp();

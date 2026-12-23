@@ -5,44 +5,44 @@ import { db } from '../src/util/sengoClient.js';
  */
 const POSITION_MAPS = {
   lords_supper_standard_16: [
-    { positionId: '1-FFL', label: 'Aisle 1 Front Far Left', priority: 1, isCritical: true },
-    { positionId: '2-FL', label: 'Aisle 2 Front Left', note: 'Take 2 trays', priority: 2, isCritical: true },
-    { positionId: '3-FCL', label: 'Aisle 3 Front Center Left', note: 'Take 2 trays', priority: 3, isCritical: true },
-    { positionId: '4-FC', label: 'Aisle 4 Front Center', note: 'Take 2 trays', priority: 4, isCritical: true },
-    { positionId: '5-FCR', label: 'Aisle 5 Front Center Right', note: 'Take 2 trays', priority: 5, isCritical: true },
-    { positionId: '6-FR', label: 'Aisle 6 Front Right', note: 'Take 2 trays', priority: 6, isCritical: true },
+    { positionId: '1-FFL', label: 'Aisle 1 Front Far Left', priority: 6, isCritical: true },
+    { positionId: '2-FL', label: 'Aisle 2 Front Left', note: 'Take 2 trays', priority: 4, isCritical: true },
+    { positionId: '3-FCL', label: 'Aisle 3 Front Center Left', note: 'Take 2 trays', priority: 2, isCritical: true },
+    { positionId: '4-FC', label: 'Aisle 4 Front Center', note: 'Take 2 trays', priority: 1, isCritical: true },
+    { positionId: '5-FCR', label: 'Aisle 5 Front Center Right', note: 'Take 2 trays', priority: 3, isCritical: true },
+    { positionId: '6-FR', label: 'Aisle 6 Front Right', note: 'Take 2 trays', priority: 5, isCritical: true },
     { positionId: '7-FFR', label: 'Aisle 7 Front Far Right', priority: 7, isCritical: true },
-    { positionId: '8-BFL', label: 'Aisle 1 Back Far Left', priority: 8, isCritical: false },
-    { positionId: '9-BL', label: 'Aisle 2 Back Left', priority: 9, isCritical: true },
-    { positionId: '10-SABL', label: 'Short Aisle Back Left', priority: 10, isCritical: false },
+    { positionId: '8-BFL', label: 'Aisle 1 Back Far Left', priority: 15, isCritical: false },
+    { positionId: '9-BL', label: 'Aisle 2 Back Left', priority: 13, isCritical: true },
+    { positionId: '10-SABL', label: 'Short Aisle Back Left', priority: 8, isCritical: false },
     { positionId: '11-BCL', label: 'Aisle 3 Back Center Left', priority: 11, isCritical: true },
-    { positionId: '12-BC', label: 'Aisle 4 Back Center', priority: 12, isCritical: true },
-    { positionId: '13-BCR', label: 'Aisle 5 Back Center Right', priority: 13, isCritical: true },
-    { positionId: '14-SABR', label: 'Short Aisle Back Right', priority: 14, isCritical: false },
-    { positionId: '15-BR', label: 'Aisle 6 Back Right', priority: 15, isCritical: true },
+    { positionId: '12-BC', label: 'Aisle 4 Back Center', priority: 10, isCritical: true },
+    { positionId: '13-BCR', label: 'Aisle 5 Back Center Right', priority: 12, isCritical: true },
+    { positionId: '14-SABR', label: 'Short Aisle Back Right', priority: 9, isCritical: false },
+    { positionId: '15-BR', label: 'Aisle 6 Back Right', priority: 14, isCritical: true },
     { positionId: '16-BFR', label: 'Aisle 7 Back Far Right', priority: 16, isCritical: false }
   ],
   lords_supper_full_21: [
-    { positionId: '1-FFL', label: 'Aisle 1 Front Far Left', priority: 1, isCritical: true },
-    { positionId: '2-FL-A', label: 'Aisle 2 Front Left (A)',  priority: 2, isCritical: true },
-    { positionId: '2-FL-B', label: 'Aisle 2 Front Left (B)',  priority: 3, isCritical: true },
-    { positionId: '3-FCL-A', label: 'Aisle 3 Front Center Left (A)',  priority: 4, isCritical: true },
-    { positionId: '3-FCL-B', label: 'Aisle 3 Front Center Left (B)',  priority: 5, isCritical: true },
-    { positionId: '4-FC-A', label: 'Aisle 4 Front Center (A)',  priority: 6, isCritical: true },
-    { positionId: '4-FC-B', label: 'Aisle 4 Front Center (B)',  priority: 7, isCritical: true },
-    { positionId: '5-FCR-A', label: 'Aisle 5 Front Center Right (A)',  priority: 8, isCritical: true },
-    { positionId: '5-FCR-B', label: 'Aisle 5 Front Center Right (B)',  priority: 9, isCritical: true },
-    { positionId: '6-FR-A', label: 'Aisle 6 Front Right (A)',  priority: 10, isCritical: true },
-    { positionId: '6-FR-B', label: 'Aisle 6 Front Right (B)',  priority: 11, isCritical: true },
-    { positionId: '7-FFR', label: 'Aisle 7 Front Far Right', priority: 12, isCritical: true },
-    { positionId: '8-BFL', label: 'Aisle 1 Back Far Left', priority: 13, isCritical: false },
-    { positionId: '9-BL', label: 'Aisle 2 Back Left', priority: 14, isCritical: true },
-    { positionId: '10-SABL', label: 'Short Aisle Back Left', priority: 15, isCritical: false },
-    { positionId: '11-BCL', label: 'Aisle 3 Back Center Left', priority: 16, isCritical: true },
-    { positionId: '12-BC', label: 'Aisle 4 Back Center', priority: 17, isCritical: true },
-    { positionId: '13-BCR', label: 'Aisle 5 Back Center Right', priority: 18, isCritical: true },
-    { positionId: '14-SABR', label: 'Short Aisle Back Right', priority: 19, isCritical: false },
-    { positionId: '15-BR', label: 'Aisle 6 Back Right', priority: 20, isCritical: true },
+    { positionId: '1-FFL', label: 'Aisle 1 Front Far Left', priority: 6, isCritical: true },
+    { positionId: '2-FL-A', label: 'Aisle 2 Front Left (A)',  priority: 4, isCritical: true },
+    { positionId: '2-FL-B', label: 'Aisle 2 Front Left (B)',  priority: 18, isCritical: true },
+    { positionId: '3-FCL-A', label: 'Aisle 3 Front Center Left (A)',  priority: 2, isCritical: true },
+    { positionId: '3-FCL-B', label: 'Aisle 3 Front Center Left (B)',  priority: 16, isCritical: true },
+    { positionId: '4-FC-A', label: 'Aisle 4 Front Center (A)',  priority: 1, isCritical: true },
+    { positionId: '4-FC-B', label: 'Aisle 4 Front Center (B)',  priority: 15, isCritical: true },
+    { positionId: '5-FCR-A', label: 'Aisle 5 Front Center Right (A)',  priority: 3, isCritical: true },
+    { positionId: '5-FCR-B', label: 'Aisle 5 Front Center Right (B)',  priority: 17, isCritical: true },
+    { positionId: '6-FR-A', label: 'Aisle 6 Front Right (A)',  priority: 5, isCritical: true },
+    { positionId: '6-FR-B', label: 'Aisle 6 Front Right (B)',  priority: 19, isCritical: true },
+    { positionId: '7-FFR', label: 'Aisle 7 Front Far Right', priority: 7, isCritical: true },
+    { positionId: '8-BFL', label: 'Aisle 1 Back Far Left', priority: 20, isCritical: false },
+    { positionId: '9-BL', label: 'Aisle 2 Back Left', priority: 13, isCritical: true },
+    { positionId: '10-SABL', label: 'Short Aisle Back Left', priority: 8, isCritical: false },
+    { positionId: '11-BCL', label: 'Aisle 3 Back Center Left', priority: 11, isCritical: true },
+    { positionId: '12-BC', label: 'Aisle 4 Back Center', priority: 10, isCritical: true },
+    { positionId: '13-BCR', label: 'Aisle 5 Back Center Right', priority: 12, isCritical: true },
+    { positionId: '14-SABR', label: 'Short Aisle Back Right', priority: 9, isCritical: false },
+    { positionId: '15-BR', label: 'Aisle 6 Back Right', priority: 14, isCritical: true },
     { positionId: '16-BFR', label: 'Aisle 7 Back Far Right', priority: 21, isCritical: false }
   ],
   lords_supper_setup_team: [
@@ -271,6 +271,113 @@ function parseArgs(argv) {
   return { dryRun, only };
 }
 
+function compareSignupAge(left, right) {
+  const leftTime = Date.parse(left.createdAt);
+  const rightTime = Date.parse(right.createdAt);
+  const normalizedLeftTime = Number.isFinite(leftTime) ? leftTime : Number.MAX_SAFE_INTEGER;
+  const normalizedRightTime = Number.isFinite(rightTime) ? rightTime : Number.MAX_SAFE_INTEGER;
+  return normalizedLeftTime - normalizedRightTime || String(left._id).localeCompare(String(right._id));
+}
+
+async function rebalanceUpcomingSignups(eventTypeDocs, nowIso, dryRun) {
+  const eventTypesWithSelfSignupPositions = eventTypeDocs.filter(doc =>
+    doc.isSchedulable !== false
+    && doc.defaultPositions.some(position => position.allowSelfSignup !== false)
+  );
+  const eventTypes = eventTypesWithSelfSignupPositions.map(doc => doc.eventType);
+  if (eventTypes.length === 0) {
+    return new Map();
+  }
+
+  const today = nowIso.slice(0, 10);
+  const eventCalendar = db.collection('event_calendar');
+  const signupCollection = db.collection('event_signups');
+  const calendarSlots = (await eventCalendar.find({
+    eventType: { $in: eventTypes },
+    serviceDate: { $gte: today }
+  }).toArray()).filter(slot => slot.isCancelled !== true);
+  if (calendarSlots.length === 0) {
+    return new Map();
+  }
+
+  const calendarIds = calendarSlots.map(slot => slot._id);
+  const [calendarSignups, legacySignups] = await Promise.all([
+    signupCollection.find({ calendarId: { $in: calendarIds } }).toArray(),
+    signupCollection.find({ eventId: { $in: calendarIds } }).toArray()
+  ]);
+  const signupsByCalendarId = new Map(calendarSlots.map(slot => [String(slot._id), new Map()]));
+
+  for (const signup of calendarSignups) {
+    const signups = signupsByCalendarId.get(String(signup.calendarId));
+    if (signups && signup._id != null) {
+      signups.set(String(signup._id), signup);
+    }
+  }
+
+  for (const signup of legacySignups) {
+    const calendarId = String(signup.eventId);
+    const signups = signupsByCalendarId.get(calendarId);
+    if (
+      signups
+      && (signup.calendarId == null || String(signup.calendarId) === calendarId)
+      && signup._id != null
+    ) {
+      signups.set(String(signup._id), signup);
+    }
+  }
+
+  const configByEventType = new Map(eventTypeDocs.map(doc => [doc.eventType, doc]));
+  const updatedCountByEventType = new Map();
+
+  for (const slot of calendarSlots) {
+    const config = configByEventType.get(slot.eventType);
+    const signups = [...signupsByCalendarId.get(String(slot._id)).values()];
+    const positions = config.defaultPositions.filter(position => position.allowSelfSignup !== false);
+    const positionIds = new Set(positions.map(position => position.positionId));
+    const reservedPositionIds = new Set(signups
+      .filter(signup => signup.isAvailable === true && signup.assignmentOptOut === true)
+      .map(signup => signup.assignedPositionId)
+      .filter(positionId => positionIds.has(positionId)));
+    const availablePositions = positions.filter(position => !reservedPositionIds.has(position.positionId));
+    const eligibleSignups = signups
+      .filter(signup => signup.isAvailable === true && signup.memberId && signup.assignmentOptOut !== true)
+      .sort(compareSignupAge);
+    const firstSignupByMember = new Map();
+    for (const signup of eligibleSignups) {
+      if (!firstSignupByMember.has(String(signup.memberId))) {
+        firstSignupByMember.set(String(signup.memberId), signup);
+      }
+    }
+
+    const assignedPositionByMember = new Map();
+    [...firstSignupByMember.keys()].forEach((memberId, index) => {
+      assignedPositionByMember.set(memberId, availablePositions[index]?.positionId || null);
+    });
+
+    for (const signup of eligibleSignups) {
+      const assignedPositionId = assignedPositionByMember.get(String(signup.memberId)) || null;
+      if (signup.assignedPositionId === assignedPositionId) {
+        continue;
+      }
+      if (!dryRun) {
+        const updateResult = await signupCollection.updateOne(
+          { _id: signup._id },
+          { $set: { assignedPositionId, updatedAt: nowIso } }
+        );
+        if (updateResult.matchedCount === 0) {
+          throw new Error(`Failed to update signup '${signup._id}' for calendar '${slot._id}'`);
+        }
+      }
+      updatedCountByEventType.set(
+        slot.eventType,
+        (updatedCountByEventType.get(slot.eventType) || 0) + 1
+      );
+    }
+  }
+
+  return updatedCountByEventType;
+}
+
 async function run() {
   const { dryRun, only } = parseArgs(process.argv.slice(2));
   const nowIso = new Date().toISOString();
@@ -285,24 +392,43 @@ async function run() {
 
   const collection = db.collection('event_types');
   const results = [];
+  const eventTypeDocs = [];
 
   for (const variant of variants) {
     const doc = buildEventTypeDoc(variant, nowIso);
-    const existing = await collection.findOne({ eventType: doc.eventType });
+    eventTypeDocs.push(doc);
 
     if (dryRun) {
+      const existing = await collection.findOne({ eventType: doc.eventType });
       results.push({ eventType: doc.eventType, action: existing ? 'would-update' : 'would-insert', positionCount: doc.defaultPositions.length });
       continue;
     }
 
-    if (existing) {
-      await collection.updateOne({ _id: existing._id }, { $set: doc });
-      results.push({ eventType: doc.eventType, action: 'updated', positionCount: doc.defaultPositions.length, id: String(existing._id) });
-    } else {
-      const insertDoc = { ...doc, createdAt: nowIso };
-      const inserted = await collection.insertOne(insertDoc);
-      results.push({ eventType: doc.eventType, action: 'inserted', positionCount: doc.defaultPositions.length, id: String(inserted.insertedId || '') });
+    const writeResult = await collection.updateOne(
+      { eventType: doc.eventType },
+      {
+        $set: doc,
+        $setOnInsert: { createdAt: nowIso }
+      },
+      { upsert: true }
+    );
+    const inserted = writeResult.upsertedCount > 0;
+    if (!inserted && writeResult.matchedCount === 0) {
+      throw new Error(`Failed to insert or update event type '${doc.eventType}'`);
     }
+
+    results.push({
+      eventType: doc.eventType,
+      action: inserted ? 'inserted' : 'updated',
+      positionCount: doc.defaultPositions.length,
+      ...(inserted && writeResult.upsertedId ? { id: String(writeResult.upsertedId) } : {})
+    });
+  }
+
+  const signupReassignmentCounts = await rebalanceUpcomingSignups(eventTypeDocs, nowIso, dryRun);
+  for (const result of results) {
+    result[dryRun ? 'wouldReassignSignupCount' : 'reassignedSignupCount'] =
+      signupReassignmentCounts.get(result.eventType) || 0;
   }
 
   console.log(JSON.stringify({ dryRun, selected: variants.map(v => v.eventType), results }, null, 2));

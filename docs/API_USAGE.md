@@ -422,6 +422,8 @@ redeploy all app processes before resuming writes so they load the new index met
 ### `PUT /api/events/:eventId/signup`
 - Use: Simple self availability toggle endpoint for current member.
 - Primary use: sign-ups page "Available/Unavailable" buttons.
+- Signup allocation follows each event type's `defaultPositions.priority` values. Event-type priorities also override stale priorities stored on existing event definitions, so allocation order stays generic and can be changed through event-type data.
+- Reseeding event types reassigns available signups on upcoming, non-cancelled schedulable events in signup-time order; unavailable and assignment-opted-out signups stay untouched.
 - Input:
   - Path: `eventId`
   - JSON body: `{ isAvailable: boolean }`

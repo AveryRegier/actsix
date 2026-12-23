@@ -191,6 +191,18 @@ function normalizeDefinitionPositions(positions) {
   }));
 }
 
+function applyEventTypePositionPriorities(positions, defaultPositions) {
+  const priorityByPositionId = new Map(
+    normalizeEventPositions(defaultPositions).map(position => [position.positionId, position.priority])
+  );
+  return normalizeDefinitionPositions(positions)
+    .map(position => ({
+      ...position,
+      priority: priorityByPositionId.get(position.positionId) ?? position.priority
+    }))
+    .sort((a, b) => a.priority - b.priority);
+}
+
 function normalizeEventTypeDocument(doc) {
   const eventType = toStringOrNull(doc?.eventType);
   if (!eventType) {
@@ -624,7 +636,10 @@ async function getOrCreateEventDefinition(eventType, requestedPositions = null, 
 
   const existing = await safeCollectionFindOne('events', { eventType });
   if (existing) {
-    const normalizedExistingPositions = normalizeDefinitionPositions(existing.positions || getDefaultPositionsForType(eventType, eventTypeConfigMap));
+    const normalizedExistingPositions = applyEventTypePositionPriorities(
+      existing.positions || getDefaultPositionsForType(eventType, eventTypeConfigMap),
+      config.defaultPositions
+    );
     return {
       ...existing,
       title: toStringOrNull(existing.title) || config.title,
@@ -634,8 +649,11 @@ async function getOrCreateEventDefinition(eventType, requestedPositions = null, 
     };
   }
 
-  const definitionPositions = normalizeDefinitionPositions(
-    Array.isArray(requestedPositions) && requestedPositions.length > 0 ? requestedPositions : getDefaultPositionsForType(eventType, eventTypeConfigMap)
+  const definitionPositions = applyEventTypePositionPriorities(
+    Array.isArray(requestedPositions) && requestedPositions.length > 0
+      ? requestedPositions
+      : getDefaultPositionsForType(eventType, eventTypeConfigMap),
+    config.defaultPositions
   );
 
   const now = new Date().toISOString();
@@ -1201,7 +1219,10 @@ async function loadCalendarAndDefinition(calendarId, eventTypeConfigMap = null) 
     calendarSlot,
     eventDefinition: {
       ...eventDefinition,
-      positions: normalizeDefinitionPositions(eventDefinition.positions || getDefaultPositionsForType(eventDefinition.eventType, eventTypeConfigMap))
+      positions: applyEventTypePositionPriorities(
+        eventDefinition.positions || getDefaultPositionsForType(eventDefinition.eventType, eventTypeConfigMap),
+        getEventTypeConfig(eventDefinition.eventType, eventTypeConfigMap)?.defaultPositions
+      )
     }
   };
 }
