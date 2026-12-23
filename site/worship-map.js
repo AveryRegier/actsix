@@ -1,3 +1,5 @@
+import { getServingSections, SEAT_ROWS } from './worship-coverage.js';
+
 // Aisle entrance coordinates on the worship center map (stage at right), keyed by position number prefix.
 const AISLE_MARKERS = {
   1: { x: 655, y: 270 }, 2: { x: 548, y: 395 }, 3: { x: 478, y: 520 }, 4: { x: 460, y: 610 },
@@ -14,22 +16,6 @@ const SEAT_BLOCKS = [
   '120,990 262,915 335,1005 205,1100', '280,1085 345,1030 455,1130 405,1210'
 ];
 
-// Aisle numbers run left-to-right; each seat polygon lies between consecutive aisle numbers.
-const SEAT_ROWS = [
-  { firstAisle: 1, lastAisle: 7, firstSectionIndex: 0 },
-  { firstAisle: 8, lastAisle: 16, firstSectionIndex: 6 }
-];
-
-const FRONT_TO_BACK_AISLE = {
-  1: 8,
-  2: 9,
-  3: 11,
-  4: 12,
-  5: 13,
-  6: 15,
-  7: 16
-};
-
 function esc(value) {
   return String(value || '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -40,73 +26,6 @@ function getAisleNumber(position) {
   const match = /^(\d+)(?:-|$)/.exec(String(position.positionId || ''));
   const number = match ? Number(match[1]) : null;
   return number && AISLE_MARKERS[number] ? number : null;
-}
-
-function getPositionDetails(positionId) {
-  const match = /^(\d+)-[^-]+(?:-([AB]))?$/.exec(String(positionId || ''));
-  if (!match) {
-    return null;
-  }
-  const aisle = Number(match[1]);
-  return getAisleNumber({ positionId }) === aisle
-    ? { aisle, side: match[2] || null }
-    : null;
-}
-
-function getServingSections(positionId, assignedPositionIds) {
-  const current = getPositionDetails(positionId);
-  if (!current) {
-    return new Set();
-  }
-
-  const assignedPositions = Array.from(new Set(
-    (Array.isArray(assignedPositionIds) ? assignedPositionIds : [])
-      .filter(Boolean)
-      .map(String)
-  ));
-  if (!assignedPositions.includes(String(positionId))) {
-    assignedPositions.push(String(positionId));
-  }
-
-  const occupiedAisles = new Set();
-  let assignedAtAisle = 0;
-  for (const assignedPositionId of assignedPositions) {
-    const details = getPositionDetails(assignedPositionId);
-    if (!details) {
-      continue;
-    }
-    occupiedAisles.add(details.aisle);
-    if (details.aisle === current.aisle) {
-      assignedAtAisle += 1;
-    }
-  }
-
-  const row = SEAT_ROWS.find(({ firstAisle, lastAisle }) =>
-    current.aisle >= firstAisle && current.aisle <= lastAisle
-  );
-  const sections = new Set();
-  const directions = assignedAtAisle > 1 && current.side
-    ? [current.side === 'A' ? -1 : 1]
-    : [-1, 1];
-
-  const addAisleSections = (coverageRow, startAisle, coverageDirections) => {
-    for (const direction of coverageDirections) {
-      const sectionAisle = direction < 0 ? startAisle - 1 : startAisle;
-      if (sectionAisle >= coverageRow.firstAisle && sectionAisle < coverageRow.lastAisle) {
-        sections.add(coverageRow.firstSectionIndex + sectionAisle - coverageRow.firstAisle);
-      }
-    }
-  };
-
-  addAisleSections(row, current.aisle, directions);
-
-  const backAisle = FRONT_TO_BACK_AISLE[current.aisle];
-  const backRow = SEAT_ROWS[1];
-  if (backAisle && !occupiedAisles.has(backAisle)) {
-    addAisleSections(backRow, backAisle, directions);
-  }
-
-  return sections;
 }
 
 function personName(position) {

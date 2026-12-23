@@ -454,6 +454,7 @@ redeploy all app processes before resuming writes so they load the new index met
   - `positions: Position[]`
   - `status` (color and fill counts)
   - `neededCount`, `criticalPositionIds`, timestamps
+- For Lord's Supper Standard and Full 21, status is red if any auditorium section is uncovered or any member serves more than two sections; otherwise it is yellow until all positions are filled, then green. The count fields continue to reflect configured positions.
 - `Position` includes:
   - `positionId`, `label`, `note`, `priority`, `isCritical`, `allowSelfSignup`, `assignedMemberId`
 - `EventSignup` includes:

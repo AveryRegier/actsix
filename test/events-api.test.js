@@ -887,6 +887,76 @@ describe('events API routes', () => {
     )).toHaveLength(1);
   });
 
+  test('Lord’s Supper coverage status agrees across event and signup views', async () => {
+    const { createApp } = await import('../src/api.js');
+    const app = createApp();
+    const eventType = 'lords-supper-full';
+    const ids = [
+      '1-FFL', '2-FL-A', '2-FL-B', '3-FCL-A', '3-FCL-B',
+      '4-FC-A', '4-FC-B', '5-FCR-A', '5-FCR-B', '6-FR-A', '6-FR-B',
+      '7-FFR', '8-BFL', '9-BL', '10-SABL', '11-BCL', '12-BC',
+      '13-BCR', '14-SABR', '15-BR', '16-BFR'
+    ];
+    const positions = ids.map((positionId, index) => ({
+      positionId, label: positionId, priority: index + 1, isCritical: true
+    }));
+    mockState.event_types.push({
+      _id: 'type-full', eventType, title: 'Full service', allowedRoles: ['deacon'],
+      assignmentRoles: ['deacon'],
+      defaultPositions: positions.filter(position => position.positionId !== '8-BFL'),
+      isActive: true
+    });
+    mockState.events.push({ _id: 'definition-full', eventType, positions });
+    mockState.event_calendar.push({
+      _id: 'calendar-full', eventId: 'definition-full', eventType,
+      serviceDate: '2999-01-01', serviceTime: '08:30',
+      neededCount: ids.length, criticalPositionIds: ids
+    });
+    const assigned = [
+      '1-FFL', '2-FL-A', '3-FCL-A', '4-FC-A', '5-FCR-A', '6-FR-A',
+      '7-FFR', '9-BL', '11-BCL', '12-BC', '13-BCR', '15-BR'
+    ];
+    mockState.event_signups.push(...assigned.map((positionId, index) => ({
+      _id: `signup-${index}`, calendarId: 'calendar-full', eventId: 'definition-full',
+      memberId: index === 0 ? 'member-1' : `member-${index + 2}`,
+      isAvailable: true, assignedPositionId: positionId
+    })));
+    mockState.event_signups.push({
+      _id: 'stale-unavailable', calendarId: 'calendar-full', eventId: 'definition-full',
+      memberId: 'unavailable-member', isAvailable: false, assignedPositionId: '12-BC'
+    });
+    process.env.JWT_SECRET = process.env.JWT_SECRET || 'actsix-e2e-secret';
+    const token = jwt.sign(
+      { id: 'member-1', email: 'ada@example.com', role: 'deacon', aud: 'actsix-server' },
+      process.env.JWT_SECRET
+    );
+    const headers = { authorization: `Bearer ${token}` };
+
+    async function expectStatus(color) {
+      const eventResponse = await app.request(`/api/events?eventType=${eventType}`, { headers });
+      const signupResponse = await app.request('/api/member/assignments', { headers });
+      const assignmentResponse = await app.request('/api/event-assignments?serviceDate=2999-01-01', { headers });
+      expect(eventResponse.status).toBe(200);
+      expect(signupResponse.status).toBe(200);
+      expect(assignmentResponse.status).toBe(200);
+      expect((await eventResponse.json()).events[0].status.color).toBe(color);
+      expect((await signupResponse.json())[0].event.status.color).toBe(color);
+      expect((await assignmentResponse.json())[0].status.color).toBe(color);
+    }
+
+    await expectStatus('yellow');
+    const backSignup = mockState.event_signups.find(signup => signup.assignedPositionId === '12-BC');
+    backSignup.assignedPositionId = null;
+    await expectStatus('red');
+    backSignup.assignedPositionId = '12-BC';
+    const assignedIds = new Set(assigned);
+    mockState.event_signups.push(...ids.filter(id => !assignedIds.has(id)).map((positionId, index) => ({
+      _id: `signup-remaining-${index}`, calendarId: 'calendar-full', eventId: 'definition-full',
+      memberId: `remaining-member-${index}`, isAvailable: true, assignedPositionId: positionId
+    })));
+    await expectStatus('green');
+  });
+
   test('member assignments reports signup read errors instead of empty status', async () => {
     const { createApp } = await import('../src/api.js');
     mockState.event_calendar.push({

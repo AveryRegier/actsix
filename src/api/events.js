@@ -1,6 +1,7 @@
 import { getLogger } from '../util/logger.js';
 import { safeCollectionFind, safeCollectionFindOne, safeCollectionInsert, safeCollectionUpdate } from '../util/helpers.js';
 import { verifyRole } from '../auth/auth.js';
+import { isWorshipCoverageBalanced } from '../../site/worship-coverage.js';
 
 
 const DEFAULT_EVENT_TYPE_DOCS = [];
@@ -272,7 +273,22 @@ async function getEventTypeConfigMapFromDb() {
   return map;
 }
 
-export function deriveEventStatusFromPositions(positions) {
+function isWorshipService(eventType) {
+  return eventType === 'lords-supper-standard' || eventType === 'lords-supper-full';
+}
+
+function applyWorshipCoverageStatus(status, eventType, assignments) {
+  if (!isWorshipService(eventType)) {
+    return status;
+  }
+  const balanced = isWorshipCoverageBalanced(assignments);
+  return {
+    ...status,
+    color: balanced ? (status.allFilled ? 'green' : 'yellow') : 'red'
+  };
+}
+
+export function deriveEventStatusFromPositions(positions, eventType = null) {
   const normalizedPositions = normalizeEventPositions(positions);
   const totalPositions = normalizedPositions.length;
   const criticalPositions = normalizedPositions.filter(position => position.isCritical);
@@ -288,7 +304,7 @@ export function deriveEventStatusFromPositions(positions) {
     color = 'yellow';
   }
 
-  return {
+  return applyWorshipCoverageStatus({
     color,
     totalPositions,
     filledCount,
@@ -298,7 +314,10 @@ export function deriveEventStatusFromPositions(positions) {
     criticalOpenCount: criticalTotal - criticalFilledCount,
     allCriticalFilled: criticalFilledCount === criticalTotal,
     allFilled: filledCount === totalPositions
-  };
+  }, eventType, normalizedPositions.map(position => ({
+    positionId: position.positionId,
+    memberId: position.assignedMemberId
+  })));
 }
 
 export function assignPositions(signups, positions) {
@@ -466,7 +485,7 @@ export function normalizeEventBody(body, eventTypeConfigMap = null) {
       positions,
       criticalPositionIds: positions.filter(position => position.isCritical).map(position => position.positionId),
       neededCount: positions.length,
-      status: deriveEventStatusFromPositions(positions),
+      status: deriveEventStatusFromPositions(positions, eventType),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     }
@@ -506,7 +525,7 @@ async function createCalendarSlot({
     serviceTime,
     title: toStringOrNull(title) || fallbackTitle || buildDefaultTitle(eventDefinition.eventType, serviceDate, serviceTime),
     isCancelled: false,
-    status: deriveEventStatusFromPositions(eventDefinition.positions),
+    status: deriveEventStatusFromPositions(eventDefinition.positions, eventDefinition.eventType),
     neededCount: eventDefinition.positions.length,
     criticalPositionIds: eventDefinition.positions.filter(position => position.isCritical).map(position => position.positionId),
     createdBy,
@@ -833,7 +852,7 @@ async function getAssignedMembersByPosition(calendarId) {
   const assignedSignups = await safeCollectionFind('event_signups', { calendarId }, { throwOnError: true });
   const byPosition = new Map();
   for (const signup of assignedSignups) {
-    if (signup?.assignedPositionId) {
+    if (signup?.assignedPositionId && signup.isAvailable !== false) {
       byPosition.set(signup.assignedPositionId, signup.memberId);
     }
   }
@@ -847,7 +866,7 @@ async function buildCalendarView(calendarSlot, eventDefinition) {
     ...position,
     assignedMemberId: assignedByPosition.get(position.positionId) || null
   }));
-  const status = deriveEventStatusFromPositions(positions);
+  const status = deriveEventStatusFromPositions(positions, eventDefinition.eventType);
   const criticalPositionIds = positions.filter(position => position.isCritical).map(position => position.positionId);
 
   return {
@@ -871,7 +890,18 @@ async function buildCalendarView(calendarSlot, eventDefinition) {
   };
 }
 
-function getEventStatusFromCalendarDoc(calendarDoc, signups) {
+function getEventStatusFromCalendarDoc(calendarDoc, signups, positions = []) {
+  if (isWorshipService(calendarDoc.eventType)) {
+    const assignedByPosition = new Map(
+      signups
+        .filter(signup => signup.isAvailable !== false && signup.assignedPositionId)
+        .map(signup => [signup.assignedPositionId, signup.memberId])
+    );
+    return deriveEventStatusFromPositions(positions.map(position => ({
+      ...position,
+      assignedMemberId: assignedByPosition.get(position.positionId) || null
+    })), calendarDoc.eventType);
+  }
   const criticalPositionIds = Array.isArray(calendarDoc?.criticalPositionIds) ? calendarDoc.criticalPositionIds : [];
   const totalPositions = calendarDoc?.neededCount || 0;
   const criticalTotal = criticalPositionIds.length;
@@ -1622,13 +1652,20 @@ export default function registerEventRoutes(app) {
 
       const eventIds = futureEvents.map(e => e._id);
       const eventTypes = [...new Set(futureEvents.map(e => e.eventType).filter(Boolean))];
+      const worshipDefinitionIds = [...new Set(futureEvents
+        .filter(event => isWorshipService(event.eventType) && event.eventId)
+        .map(event => event.eventId))];
 
-      const [eventTypeConfigs, futureSignups] = await Promise.all([
+      const [eventTypeConfigs, futureSignups, worshipDefinitions] = await Promise.all([
         safeCollectionFind('event_types', { eventType: { $in: eventTypes } }, { throwOnError: true }),
-        safeCollectionFind('event_signups', { calendarId: { $in: eventIds } }, { throwOnError: true })
+        safeCollectionFind('event_signups', { calendarId: { $in: eventIds } }, { throwOnError: true }),
+        worshipDefinitionIds.length > 0
+          ? safeCollectionFind('events', { _id: { $in: worshipDefinitionIds } }, { throwOnError: true })
+          : Promise.resolve([])
       ]);
 
       const definitionsByEventType = new Map(eventTypeConfigs.map(def => [def.eventType, def]));
+      const worshipDefinitionsById = new Map(worshipDefinitions.map(def => [def._id, def]));
       const signupByMemberAndCalendar = new Map();
       const signupsByCalendarId = new Map();
       for (const signup of futureSignups) {
@@ -1658,7 +1695,11 @@ export default function registerEventRoutes(app) {
         results.push({
           event: {
             ...event,
-            status: getEventStatusFromCalendarDoc(event, eventSignups),
+            status: getEventStatusFromCalendarDoc(
+              event,
+              eventSignups,
+              worshipDefinitionsById.get(event.eventId)?.positions || definition?.defaultPositions || []
+            ),
             assignedPositionIds
           },
           definition,
@@ -1755,7 +1796,7 @@ export default function registerEventRoutes(app) {
           : [];
 
         // Derived from positions already loaded above; no extra queries.
-        const status = deriveEventStatusFromPositions(enrichedPositions);
+        const status = deriveEventStatusFromPositions(enrichedPositions, event.eventType);
 
         return {
           event: { ...event, status },

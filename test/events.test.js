@@ -57,6 +57,47 @@ test('generic event status derives red/yellow/green from critical and total fill
   expect(green.color).toBe('green');
 });
 
+test.each([
+  ['lords-supper-standard', ['2-FL', '3-FCL', '4-FC', '5-FCR', '6-FR']],
+  ['lords-supper-full', [
+    '2-FL-A', '2-FL-B', '3-FCL-A', '3-FCL-B', '4-FC-A',
+    '4-FC-B', '5-FCR-A', '5-FCR-B', '6-FR-A', '6-FR-B'
+  ]]
+])('%s status reflects auditorium coverage and per-member workload', (eventType, centerPositions) => {
+  const ids = [
+    '1-FFL', ...centerPositions, '7-FFR', '8-BFL', '9-BL', '10-SABL',
+    '11-BCL', '12-BC', '13-BCR', '14-SABR', '15-BR', '16-BFR'
+  ];
+  const initialAssignments = new Set([
+    '1-FFL', '7-FFR', '9-BL', '11-BCL', '12-BC', '13-BCR', '15-BR',
+    ...centerPositions.filter(id => !id.endsWith('-B'))
+  ]);
+  const positions = ids.map((positionId, index) => ({
+    positionId,
+    label: positionId,
+    priority: index + 1,
+    isCritical: true,
+    assignedMemberId: initialAssignments.has(positionId) ? `member-${positionId}` : null
+  }));
+  expect(deriveEventStatusFromPositions(positions.map(position => ({
+    ...position, assignedMemberId: null
+  })), eventType).color).toBe('red');
+  expect(deriveEventStatusFromPositions(positions, eventType).color).toBe('yellow');
+  expect(deriveEventStatusFromPositions(positions.map(position =>
+    position.positionId === '12-BC' ? { ...position, assignedMemberId: null } : position
+  ), eventType).color).toBe('red');
+  expect(deriveEventStatusFromPositions(positions.map(position =>
+    position.positionId === '1-FFL' || position.positionId.startsWith('2-FL')
+      ? { ...position, assignedMemberId: null } : position
+  ), eventType).color).toBe('red');
+  expect(deriveEventStatusFromPositions(positions.map(position => ({
+    ...position, assignedMemberId: `member-${position.positionId}`
+  })), eventType).color).toBe('green');
+  expect(deriveEventStatusFromPositions(positions.map(position =>
+    position.positionId === '9-BL' ? { ...position, assignedMemberId: 'member-11-BCL' } : position
+  ), eventType).color).toBe('red');
+});
+
 test('generic assignment uses priority order and signup order', () => {
   const result = assignPositions([
     { memberId: 'm2', isAvailable: true, createdAt: '2026-06-07T10:00:00.000Z' },
