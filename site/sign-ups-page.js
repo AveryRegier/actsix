@@ -1,4 +1,5 @@
 import { apiFetch } from './fetch-utils.js';
+import { renderAssignedAisleMap } from './worship-map.js';
 var pageMessage = document.getElementById('pageMessage');
 var eventsList = document.getElementById('eventsList');
 var canViewAssignments = window.__CAN_VIEW_ASSIGNMENTS__ === true;
@@ -161,7 +162,39 @@ function getSignupForMember(eventDetails) {
   return null;
 }
 
-function buildAssignmentText(signup) {
+function getAssignedPositions(signup, eventDetail) {
+  if (!signup) {
+    return [];
+  }
+
+  var rawIds = Array.isArray(signup.assignedPositionId)
+    ? signup.assignedPositionId
+    : [signup.assignedPositionId];
+  var positionIds = rawIds.filter(Boolean).map(function(positionId) {
+    return String(positionId);
+  });
+  var definition = eventDetail && eventDetail.definition;
+  var positions = (eventDetail && eventDetail.event && Array.isArray(eventDetail.event.positions))
+    ? eventDetail.event.positions
+    : (definition && Array.isArray(definition.positions)
+      ? definition.positions
+      : (definition && Array.isArray(definition.defaultPositions) ? definition.defaultPositions : []));
+
+  return positionIds.map(function(positionId) {
+    var matchingPosition = null;
+    for (var i = 0; i < positions.length; i++) {
+      if (positions[i] && String(positions[i].positionId) === positionId) {
+        matchingPosition = positions[i];
+        break;
+      }
+    }
+    return matchingPosition
+      ? matchingPosition
+      : { positionId: positionId, label: positionId, note: null };
+  });
+}
+
+function buildAssignmentText(signup, eventDetail) {
   if (!signup) {
     return 'Not responded';
   }
@@ -169,9 +202,23 @@ function buildAssignmentText(signup) {
     return 'Marked unavailable';
   }
   if (signup.assignedPositionId) {
-    return 'Assigned to ' + signup.assignedPositionId;
+    return 'Assigned to ' + getAssignedPositions(signup, eventDetail)
+      .map(function(position) {
+        return position.label || position.positionId;
+      })
+      .join(', ');
   }
   return 'Available';
+}
+
+function renderAssignmentMap(signup, eventDetail) {
+  if (!signup || !signup.isAvailable || !signup.assignedPositionId) {
+    return '';
+  }
+
+  return getAssignedPositions(signup, eventDetail).map(function(position) {
+    return renderAssignedAisleMap(position.positionId, position.note || '');
+  }).join('');
 }
 
 function getMemberStatusColors(signup) {
@@ -249,6 +296,7 @@ function loadMemberAssignments() {
       var eventDetails = rows.map(function(context) {
         return {
           event: context.event,
+          definition: context.definition,
           signups: context.signup ? [context.signup] : []
         };
       });
@@ -304,6 +352,7 @@ function renderEvents(eventDetails) {
 
       var activityTitle = formatEventActivityTitle(groupedEvent);
       var memberStatus = getMemberStatusColors(signup);
+      var assignmentMap = renderAssignmentMap(signup, groupedDetail);
       cardMarkupParts.push(
         '<div class="signups-event-card" style="border:1px solid #ddd; border-radius:10px; padding:14px; background:#fff;">' +
           '<div class="signups-event-header" style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap;">' +
@@ -313,8 +362,9 @@ function renderEvents(eventDetails) {
           '</div>' +
           '<div class="signups-event-badges" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">' +
             renderFilledBadge(groupedEvent.status, filledCount, totalPositions) +
-            '<span class="status-badge" style="background:' + memberStatus.background + '; color:' + memberStatus.text + ';">Your status: ' + escapeHtml(buildAssignmentText(signup)) + '</span>' +
+            '<span class="status-badge" style="background:' + memberStatus.background + '; color:' + memberStatus.text + ';">Your status: ' + escapeHtml(buildAssignmentText(signup, groupedDetail)) + '</span>' +
           '</div>' +
+          assignmentMap +
           '<div class="signups-event-actions" style="display:flex; gap:12px; flex-wrap:wrap; margin-top:14px;">' +
             availabilityActions +
           '</div>' +

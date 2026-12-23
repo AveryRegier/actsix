@@ -43,7 +43,8 @@ test.describe('sign ups page (site-only)', () => {
     });
     expect(busyState).toEqual({ text: 'Signing Up...', ariaBusy: 'true', allDisabled: true });
 
-    await expect(card.getByText('Your status: Assigned to ST-1')).toBeVisible();
+    await expect(card.getByText('Your status: Assigned to Aisle 2 Front Left (B)')).toBeVisible();
+    await expect(card.getByRole('img', { name: 'Your assigned aisle: 2' })).toBeVisible();
     await expect(card.getByText('Filled: 1/1')).toBeVisible();
     await expect(card.locator('.signup-action-btn[data-available="true"]')).toHaveCount(0);
     await expect(card.locator('.signup-action-btn[data-available="false"]')).toBeVisible();
