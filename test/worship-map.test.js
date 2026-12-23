@@ -46,4 +46,14 @@ describe('assigned worship map', () => {
       '11-12', '12-13'
     ]);
   });
+
+  test('assignment view can label the same map for a position', () => {
+    const markup = renderAssignedAisleMap('2-FL-A', '', ['2-FL-A'], {
+      legend: 'Serving sections',
+      ariaLabel: 'Serving sections for Aisle 2'
+    });
+    expect(markup).toContain('aria-label="Serving sections for Aisle 2"');
+    expect(markup).toContain('>Serving sections</div>');
+    expect(Array.from(markup.matchAll(/data-serving="true"/g))).toHaveLength(4);
+  });
 });

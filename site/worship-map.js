@@ -36,8 +36,8 @@ function personName(position) {
   return `${member.firstName || ''} ${member.lastName || ''}`.trim();
 }
 
-// Returns a signup-only map with the seat sections this member serves highlighted.
-export function renderAssignedAisleMap(positionId, note = '', assignedPositionIds = []) {
+// Returns a map with the seat sections served by one position highlighted.
+export function renderAssignedAisleMap(positionId, note = '', assignedPositionIds = [], options = {}) {
   const aisle = getAisleNumber({ positionId });
   if (aisle === null) {
     return '';
@@ -61,8 +61,8 @@ export function renderAssignedAisleMap(positionId, note = '', assignedPositionId
     + (note ? `<text x="${x - 46}" y="${y + 9}" font-size="26" font-style="italic" text-anchor="end" fill="#333" stroke="#fff" stroke-width="5" paint-order="stroke">${esc(note)}</text>` : '');
 
   return `<div class="assigned-aisle-map" style="margin-top:12px;">`
-    + `<div style="font-size:0.9em; margin-bottom:4px;"><span style="display:inline-block; width:12px; height:12px; background:#d98279; border:1px solid #222; margin-right:5px;"></span>Your serving sections</div>`
-    + `<svg viewBox="-150 0 1120 1230" role="img" aria-label="Your assigned aisle: ${aisle}; colored areas show your serving sections" style="width:100%; max-width:480px; display:block; background:#fff;">`
+    + `<div style="font-size:0.9em; margin-bottom:4px;"><span style="display:inline-block; width:12px; height:12px; background:#d98279; border:1px solid #222; margin-right:5px;"></span>${esc(options.legend || 'Your serving sections')}</div>`
+    + `<svg viewBox="-150 0 1120 1230" role="img" aria-label="${esc(options.ariaLabel || `Your assigned aisle: ${aisle}; colored areas show your serving sections`)}" style="width:100%; max-width:480px; display:block; background:#fff;">`
     + `${blocks}${stage}${marker}</svg></div>`;
 }
 

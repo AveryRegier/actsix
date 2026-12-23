@@ -26,7 +26,9 @@ test.describe('sign ups page (site-only)', () => {
     });
 
     await page.goto('/sign-ups.html');
-    const card = page.locator('.signups-event-card', { hasText: seed.title });
+    const card = page.locator('.signups-date-group')
+      .filter({ has: page.locator(`a[href*="${seed.serviceDate}"]`) })
+      .locator('.signups-event-card', { hasText: seed.title });
     const availableButton = card.locator('.signup-action-btn[data-available="true"]');
     await expect(availableButton).toBeVisible();
 
@@ -51,6 +53,26 @@ test.describe('sign ups page (site-only)', () => {
     await expect(card.locator('.signup-action-btn[data-available="false"]')).toBeVisible();
     expect(signupRequests).toHaveLength(1);
 
+    await page.goto(`/event-assignments.html?eventId=${encodeURIComponent(seed.eventId)}`);
+    const coverageDialog = page.getByRole('dialog');
+    await page.locator('.position-coverage-trigger[data-position-id="2-FL-A"]').click();
+    await expect(coverageDialog.getByText('Sections currently served by this position.')).toBeVisible();
+    await expect(coverageDialog.getByRole('img', { name: 'Serving sections for Aisle 2 Front Left (A)' })).toBeVisible();
+    await expect(coverageDialog.locator('.seat-section[data-serving="true"]')).toHaveCount(4);
+    await coverageDialog.getByRole('button', { name: 'Close' }).click();
+    await page.locator('.position-coverage-trigger[data-position-id="2-FL-B"]').click();
+    await expect(coverageDialog.getByText('If filled, this position would serve these sections.')).toBeVisible();
+    await expect(coverageDialog.locator('.seat-section[data-serving="true"]')).toHaveCount(2);
+    await coverageDialog.getByRole('button', { name: 'Close' }).click();
+
+    await page.setViewportSize({ width: 500, height: 800 });
+    await page.goto(`/event-assignments.html?serviceDate=${encodeURIComponent(seed.serviceDate)}`);
+    await page.locator('.position-coverage-trigger[data-position-id="2-FL-A"]').click();
+    await expect(coverageDialog.locator('.seat-section[data-serving="true"]')).toHaveCount(4);
+    await coverageDialog.getByRole('button', { name: 'Close' }).click();
+
+    await page.goto('/sign-ups.html');
+    await expect(card.getByText('Your status: Assigned to Aisle 2 Front Left (A)')).toBeVisible();
     const unavailableButton = card.locator('.signup-action-btn[data-available="false"]');
     const unavailableBusyState = await unavailableButton.evaluate((button) => {
       button.click();

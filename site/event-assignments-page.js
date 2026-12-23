@@ -1,6 +1,7 @@
 import { apiFetch } from './fetch-utils.js';
 import { createAssignmentPicker } from './assignment-picker-widget.js';
-import { renderWorshipMap } from './worship-map.js';
+import { renderAssignedAisleMap, renderWorshipMap } from './worship-map.js';
+import { isWorshipPosition } from './worship-coverage.js';
 
 const params = new URLSearchParams(window.location.search);
 const eventId = params.get('eventId');
@@ -21,6 +22,9 @@ let assignmentModalElements = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('printAssignmentsBtn').addEventListener('click', () => window.print());
+  document.getElementById('closePositionCoverage').addEventListener('click', () => {
+    document.getElementById('positionCoverageDialog').close();
+  });
 
   if (!eventId && !serviceDate) {
     showMessage('Missing eventId or serviceDate.', true);
@@ -338,12 +342,15 @@ const ASSIGNMENTS_TABLE_HEAD = `
           <th>Assigned To</th>
         </tr>`;
 
-function renderPositionLeadCells(position) {
+function renderPositionLeadCells(position, event) {
   const note = position.note ? escapeHtml(position.note) : '';
+  const label = isWorshipPosition(position.positionId)
+    ? `<button type="button" class="position-coverage-trigger" data-event-id="${escapeHtml(event._id)}" data-position-id="${escapeHtml(position.positionId)}" aria-haspopup="dialog">${escapeHtml(position.label)}</button>`
+    : escapeHtml(position.label);
   return `
             <td class="desktop-only">${escapeHtml(position.priority)}</td>
             <td class="desktop-only">${escapeHtml(position.positionId)}</td>
-            <td>${escapeHtml(position.label)}${note ? `<div class="mobile-only position-note">${note}</div>` : ''}</td>
+            <td>${label}${note ? `<div class="mobile-only position-note">${note}</div>` : ''}</td>
             <td class="desktop-only">${note || '<span style="color:#6d7c82;">-</span>'}</td>`;
 }
 
@@ -354,7 +361,7 @@ function renderAssignmentsTable(event, canManage) {
       </thead>
       <tbody>
         ${event.positions.map(position => `
-          <tr>${renderPositionLeadCells(position)}
+          <tr>${renderPositionLeadCells(position, event)}
             <td>
               ${canManage
                 ? `<button
@@ -387,7 +394,7 @@ function renderAssignmentsTableWithPositions(event, positions, canManage) {
       </thead>
       <tbody>
         ${(positions || []).map(position => `
-          <tr>${renderPositionLeadCells(position)}
+          <tr>${renderPositionLeadCells(position, event)}
             <td>
               ${canManage
                 ? `<button
@@ -412,6 +419,12 @@ function renderAssignmentsTableWithPositions(event, positions, canManage) {
   `;
 }
 
+function renderCoverageHint(positions) {
+  return positions.some(position => isWorshipPosition(position.positionId))
+    ? '<div class="position-coverage-hint" style="margin-top:12px; color:#426671;">Click a position label to see its serving sections.</div>'
+    : '';
+}
+
 function renderAssignmentBlock(event, unavailableMembers, canManage, assignmentCandidates) {
   const assignmentHint = canManage
     ? '<div style="margin-top:12px; background:#eef5f7; border:1px solid #c9d8de; border-radius:8px; padding:10px; color:#426671;">Click Open or an assigned name to edit assignment.</div>'
@@ -431,6 +444,7 @@ function renderAssignmentBlock(event, unavailableMembers, canManage, assignmentC
       <div style="margin-top:14px;">
         ${renderAssignmentsTable(event, canManage)}
       </div>
+      ${renderCoverageHint(event.positions)}
       ${renderWorshipMap(event.positions)}
       ${assignmentHint}
     </section>
@@ -457,6 +471,7 @@ function renderAssignmentBlockWithPositions(event, positions, unavailableMembers
       <div style="margin-top:14px;">
         ${renderAssignmentsTableWithPositions(event, positions, canManage)}
       </div>
+      ${renderCoverageHint(positions)}
       ${renderWorshipMap(positions)}
       ${assignmentHint}
     </section>
@@ -566,6 +581,35 @@ function wireAssignmentEditTriggers() {
   });
 }
 
+function wirePositionCoverageTriggers(items) {
+  const positionsByEvent = new Map(items.map(item => [String(item.event._id), item.positions]));
+  const dialog = document.getElementById('positionCoverageDialog');
+  for (const button of assignmentsTableWrap.querySelectorAll('.position-coverage-trigger')) {
+    button.addEventListener('click', () => {
+      const positions = positionsByEvent.get(button.dataset.eventId);
+      const position = positions.find(item => String(item.positionId) === button.dataset.positionId);
+      const assignedPositionIds = positions
+        .filter(item => item.assignedMemberId || item.assignedMember?._id)
+        .map(item => item.positionId);
+      const assigned = Boolean(position.assignedMemberId || position.assignedMember?._id);
+      document.getElementById('positionCoverageTitle').textContent = position.label;
+      document.getElementById('positionCoverageDescription').textContent = assigned
+        ? 'Sections currently served by this position.'
+        : 'If filled, this position would serve these sections.';
+      document.getElementById('positionCoverageMap').innerHTML = renderAssignedAisleMap(
+        position.positionId,
+        position.note || '',
+        assignedPositionIds,
+        {
+          legend: 'Serving sections',
+          ariaLabel: `Serving sections for ${position.label}`
+        }
+      );
+      dialog.showModal();
+    });
+  }
+}
+
 // Finds every manageable event on the same date in the same activity group so one button cancels them all.
 async function loadCancelGroupItems(event, cancelGroup) {
   const self = { event, cancelGroup };
@@ -614,6 +658,7 @@ async function loadAssignmentsForEvent(calendarEventId) {
   `;
 
   assignmentsTableWrap.innerHTML = renderAssignmentBlock(event, body.unavailableMembers, canManage, assignmentCandidates);
+  wirePositionCoverageTriggers([{ event, positions: event.positions }]);
   eventActions.innerHTML = canManage ? renderCancelEventButtons(await loadCancelGroupItems(event, body.cancelGroup)) : '';
   wireCancelEventButtons();
   if (canManage) {
@@ -658,6 +703,7 @@ async function loadAssignmentsForDate(date) {
       item.canManageAssignments === true
     ))
     .join('');
+  wirePositionCoverageTriggers(validEvents.map(item => ({ event: item.event, positions: item.positions || [] })));
 
   eventActions.innerHTML = renderCancelEventButtons(
     validEvents.filter(item => item.canManageAssignments === true)

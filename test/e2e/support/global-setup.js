@@ -196,9 +196,16 @@ async function seedCancellableEvents(post, staff) {
     isActive: true,
   });
   const signupToggleCreated = await staffPost('/api/events', { eventType: 'e2e-signup-toggle', serviceDate: fifthDate, serviceTime: '09:00' });
+  const sixthSunday = new Date(fifthSunday);
+  sixthSunday.setUTCDate(sixthSunday.getUTCDate() + 7);
+  const iphoneDate = sixthSunday.toISOString().split('T')[0];
+  const iphoneCreated = await staffPost('/api/events', {
+    eventType: 'e2e-signup-toggle', serviceDate: iphoneDate, serviceTime: '09:00'
+  });
 
   return {
     signupToggle: { title: 'E2E Signup Toggle', serviceDate: fifthDate, eventId: signupToggleCreated.id },
+    iphoneCoverage: { title: 'E2E Signup Toggle', serviceDate: iphoneDate, eventId: iphoneCreated.id },
     assignClear: { title: 'E2E Assign Clear', serviceDate: fourthDate, eventId: assignCreated.id },
     denied: await seedGroup('e2e-cancel-view', 'E2E Cancel View', sunday),
     flow: await seedGroup('e2e-cancel-flow', 'E2E Cancel Flow', followingSunday.toISOString().split('T')[0]),

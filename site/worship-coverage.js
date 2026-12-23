@@ -22,6 +22,10 @@ function getPositionDetails(positionId) {
   return aisle >= 1 && aisle <= 16 ? { aisle, side: match[2] || null } : null;
 }
 
+export function isWorshipPosition(positionId) {
+  return getPositionDetails(positionId) !== null;
+}
+
 export function getServingSections(positionId, assignedPositionIds) {
   const current = getPositionDetails(positionId);
   if (!current) {

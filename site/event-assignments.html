@@ -9,6 +9,14 @@
     <style>
         .mobile-only { display: none; }
         .position-note { font-size: 0.8em; font-weight: bold; color: #6d7c82; }
+        .position-coverage-trigger { background:none; border:0; padding:0; color:#1f4f5a; text-decoration:underline; cursor:pointer; font:inherit; text-align:left; }
+        #positionCoverageDialog { width:min(520px, 90vw); max-height:90vh; overflow:auto; border:0; border-radius:12px; padding:16px; }
+        #positionCoverageDialog::backdrop { background:rgba(0, 0, 0, 0.35); }
+        @media print {
+            #positionCoverageDialog { display:none !important; }
+            .position-coverage-hint { display:none !important; }
+            .position-coverage-trigger { color:#000; text-decoration:none; }
+        }
         @media screen and (max-width: 1000px) {
             .desktop-only { display: none !important; }
             .mobile-only { display: block !important; }
@@ -25,6 +33,13 @@
             </h1>
             <p class="subtitle">Printable view of filled and open positions for a scheduled event or an entire date.</p>
         </div>
+
+        <dialog id="positionCoverageDialog" aria-labelledby="positionCoverageTitle">
+            <h2 id="positionCoverageTitle"></h2>
+            <p id="positionCoverageDescription"></p>
+            <div id="positionCoverageMap"></div>
+            <button id="closePositionCoverage" type="button" class="btn">Close</button>
+        </dialog>
 
         <div id="pageMessage" class="api-status" style="display:none;"></div>
 
