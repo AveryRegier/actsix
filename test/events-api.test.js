@@ -42,6 +42,9 @@ function matchesQuery(doc, query = {}) {
     if (value && typeof value === 'object' && '$gte' in value) {
       return doc[key] >= value.$gte;
     }
+    if (value && typeof value === 'object' && '$gt' in value) {
+      return doc[key] > value.$gt;
+    }
     return doc[key] === value;
   });
 }
@@ -166,6 +169,160 @@ describe('events API routes', () => {
     mockState.counters.event_signups = 1;
     mockState.counters.households = 1;
     process.env.GENERATION_API_KEY = 'test-generation-key';
+  });
+
+  test('deacons and admins can view and sign up for restricted event types', async () => {
+    const { createApp } = await import('../src/api.js');
+    const app = createApp();
+    mockState.event_types[0].allowedRoles.push('usher');
+    const restrictedTypes = ['lords-supper-setup', 'lords-supper-leadership', 'lords-supper-cleanup'];
+    for (const eventType of restrictedTypes) {
+      const positions = [{ positionId: 'P1', label: 'Position 1', priority: 1 }];
+      mockState.event_types.push({
+        eventType, title: eventType, allowedRoles: ['deacon', 'admin'], assignmentRoles: ['deacon', 'staff'],
+        assigneeRoles: ['deacon'], defaultPositions: positions, isActive: true
+      });
+      mockState.events.push({ _id: `definition-${eventType}`, eventType, positions });
+      mockState.event_calendar.push({
+        _id: `calendar-${eventType}`, eventId: `definition-${eventType}`, eventType,
+        serviceDate: '2999-01-01', serviceTime: '08:30'
+      });
+    }
+    mockState.event_calendar.push({
+      _id: 'calendar-public', eventType: 'service-a', serviceDate: '2999-01-01', serviceTime: '09:30'
+    });
+    mockState.members.push(
+      { _id: 'staff-member', tags: ['staff'] },
+      { _id: 'elder-member', tags: ['elder'] },
+      { _id: 'usher-member', tags: ['usher'] },
+      { _id: 'helper-member', tags: ['helper'] },
+      { _id: 'multi-role-member', tags: ['deacon', 'staff'] },
+      { _id: 'admin-member', tags: ['admin'] },
+      { _id: 'staff-admin', tags: ['staff', 'admin'] },
+      { _id: 'helper-admin', tags: ['helper', 'admin'] }
+    );
+    process.env.JWT_SECRET = process.env.JWT_SECRET || 'actsix-e2e-secret';
+    const headersFor = (id, role) => ({
+      authorization: `Bearer ${jwt.sign({ id, role, aud: 'actsix-server' }, process.env.JWT_SECRET)}`,
+      'content-type': 'application/json'
+    });
+
+    for (const [id, role] of [
+      ['staff-member', 'staff'], ['elder-member', 'elder'], ['usher-member', 'usher'],
+      ['helper-member', 'helper'], ['staff-member', 'deacon']
+    ]) {
+      const headers = headersFor(id, role);
+      const memberEvents = await (await app.request('/api/member/assignments', { headers })).json();
+      expect(memberEvents.map(item => item.event._id)).toEqual(['calendar-public']);
+      const dateResponse = await app.request('/api/event-assignments?serviceDate=2999-01-01', { headers });
+      expect(dateResponse.status).toBe(200);
+      expect((await dateResponse.json()).map(item => item.event._id)).toEqual(['calendar-public']);
+      const list = await (await app.request('/api/events', { headers })).json();
+      expect(list.events.every(event => !restrictedTypes.includes(event.eventType))).toBe(true);
+
+      for (const eventType of restrictedTypes) {
+        const path = `/api/events/calendar-${eventType}`;
+        expect((await app.request(`/api/events?eventType=${eventType}`, { headers })).status).toBe(403);
+        expect((await app.request(path, { headers })).status).toBe(403);
+        expect((await app.request(`${path}/assignments`, { headers })).status).toBe(403);
+        expect((await app.request(`${path}/signup`, {
+          method: 'PUT', headers, body: JSON.stringify({ isAvailable: true })
+        })).status).toBe(403);
+        expect((await app.request(`${path}/assignments`, {
+          method: 'PUT', headers, body: JSON.stringify({ assignments: [] })
+        })).status).toBe(403);
+        expect((await app.request(`${path}/cancel`, { method: 'PUT', headers })).status).toBe(403);
+        expect((await app.request(`${path}/assignment-candidates`, {
+          method: 'POST', headers, body: '{}'
+        })).status).toBe(403);
+      }
+    }
+    expect(mockState.event_signups).toHaveLength(0);
+
+    for (const [id, role] of [
+      ['multi-role-member', 'deacon'], ['admin-member', 'admin'],
+      ['staff-admin', 'staff'], ['helper-admin', 'helper']
+    ]) {
+      const headers = headersFor(id, role);
+      const memberEvents = await (await app.request('/api/member/assignments', { headers })).json();
+      expect(memberEvents.map(item => item.event._id)).toEqual(expect.arrayContaining(
+        restrictedTypes.map(eventType => `calendar-${eventType}`)
+      ));
+      const dateResponse = await app.request('/api/event-assignments?serviceDate=2999-01-01', { headers });
+      expect(dateResponse.status).toBe(200);
+      expect(await dateResponse.json()).toHaveLength(4);
+      const list = await (await app.request('/api/events', { headers })).json();
+      expect(list.events.map(event => event.eventType)).toEqual(expect.arrayContaining(restrictedTypes));
+      expect((await app.request('/sign-ups.html', { headers })).status).toBe(200);
+      expect((await app.request('/event-assignments.html', { headers })).status).toBe(200);
+      expect(await (await app.request('/site-nav.html', { headers })).text()).toContain('/sign-ups.html');
+
+      for (const eventType of restrictedTypes) {
+        const path = `/api/events/calendar-${eventType}`;
+        expect((await app.request(`/api/events?eventType=${eventType}`, { headers })).status).toBe(200);
+        expect((await app.request(path, { headers })).status).toBe(200);
+        expect((await app.request(`${path}/assignments`, { headers })).status).toBe(200);
+        expect((await app.request(`${path}/signup`, {
+          method: 'PUT', headers, body: JSON.stringify({ isAvailable: true })
+        })).status).toBe(200);
+      }
+    }
+  });
+
+  test('scheduling still creates restricted dependencies without exposing them to staff', async () => {
+    const { createApp } = await import('../src/api.js');
+    const app = createApp();
+    for (const config of mockState.event_types.filter(type => type.eventType !== 'service-a')) {
+      config.allowedRoles = ['deacon'];
+    }
+    mockState.members.push({ _id: 'staff-member', tags: ['staff'] });
+    process.env.JWT_SECRET = process.env.JWT_SECRET || 'actsix-e2e-secret';
+    const token = jwt.sign(
+      { id: 'staff-member', role: 'staff', aud: 'actsix-server' }, process.env.JWT_SECRET
+    );
+    const response = await app.request('/api/events', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ eventType: 'service-a', serviceDate: '2999-01-02', serviceTime: '08:30' })
+    });
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.autoScheduledEvents).toEqual([]);
+    expect(body.autoScheduledCount).toBe(0);
+    expect(mockState.event_calendar.map(event => event.eventType)).toEqual(expect.arrayContaining([
+      'service-a', 'service-leadership', 'service-setup', 'service-cleanup'
+    ]));
+  });
+
+  test('allowedRoles uses every member tag for viewing and signing up', async () => {
+    const { createApp } = await import('../src/api.js');
+    const app = createApp();
+    mockState.event_types[0].allowedRoles = ['usher'];
+    mockState.members.push(
+      { _id: 'elder-usher', tags: ['elder', 'usher'] },
+      { _id: 'elder-only', tags: ['elder'] },
+      { _id: 'admin-only', tags: ['admin'] }
+    );
+    mockState.event_calendar.push({
+      _id: 'calendar-tag-access', eventType: 'service-a', serviceDate: '2999-01-03', serviceTime: '09:00'
+    });
+    process.env.JWT_SECRET = process.env.JWT_SECRET || 'actsix-e2e-secret';
+
+    for (const [memberId, role, allowed] of [
+      ['elder-usher', 'elder', true], ['elder-only', 'elder', false], ['admin-only', 'admin', true]
+    ]) {
+      const token = jwt.sign({ id: memberId, role, aud: 'actsix-server' }, process.env.JWT_SECRET);
+      const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+      const list = await (await app.request('/api/events', { headers })).json();
+      expect(list.events.some(event => event._id === 'calendar-tag-access')).toBe(allowed);
+      const feed = await (await app.request('/api/member/assignments', { headers })).json();
+      expect(feed.some(item => item.event._id === 'calendar-tag-access')).toBe(allowed);
+      expect((await app.request('/api/events/calendar-tag-access', { headers })).status).toBe(allowed ? 200 : 403);
+      expect((await app.request('/api/events/calendar-tag-access/signup', {
+        method: 'PUT', headers, body: JSON.stringify({ isAvailable: true })
+      })).status).toBe(allowed ? 200 : 403);
+    }
   });
 
   test('GET /api/events returns all allowed event types when no filter is provided', async () => {
@@ -439,6 +596,7 @@ describe('events API routes', () => {
     process.env.JWT_SECRET = process.env.JWT_SECRET || 'actsix-e2e-secret';
     for (const [index, expectedPositionId] of ['4-FC-A', '3-FCL-A', '5-FCR-A'].entries()) {
       const memberId = `priority-member-${index}`;
+      mockState.members.push({ _id: memberId, tags: ['deacon'] });
       const token = jwt.sign(
         { id: memberId, email: `${memberId}@example.com`, role: 'deacon', aud: 'actsix-server' },
         process.env.JWT_SECRET

@@ -2,6 +2,7 @@ import { getLogger } from '../util/logger.js';
 import { safeCollectionFind, safeCollectionFindOne, safeCollectionInsert, safeCollectionUpdate } from '../util/helpers.js';
 import { verifyRole } from '../auth/auth.js';
 import { isWorshipCoverageBalanced } from '../../site/worship-coverage.js';
+import { canViewEventType, getEventViewerTags } from '../util/event-access.js';
 
 
 const DEFAULT_EVENT_TYPE_DOCS = [];
@@ -830,7 +831,12 @@ async function memberHasLeadershipAccessOnServiceDate(memberId, serviceDate, eve
   return false;
 }
 
-async function canManageAssignments(c, loaded, eventTypeConfigMap = null) {
+async function canManageAssignments(c, loaded, eventTypeConfigMap = null, viewerTags = null) {
+  const config = getEventTypeConfig(loaded?.eventDefinition?.eventType, eventTypeConfigMap);
+  const tags = viewerTags ?? await getEventViewerTags(c.req.memberId, c.req.role);
+  if (!canViewEventType(config, tags)) {
+    return false;
+  }
   const role = toStringOrNull(c.req.role);
   if (role && ['staff', 'admin'].includes(role)) {
     return true;
@@ -1265,7 +1271,7 @@ export default function registerEventRoutes(app) {
    * @usedByScript None found.
    */
   app.post('/api/events/types', async (c) => {
-    if (!verifyRole(c, ['staff'])) {
+    if (!(await verifyRole(c, ['staff']))) {
       return c.json({ error: 'Unauthorized access' }, 403);
     }
 
@@ -1308,8 +1314,9 @@ export default function registerEventRoutes(app) {
   app.get('/api/events/types', async (c) => {
     const role = c.req.role || null;
     const eventTypeConfigMap = await getEventTypeConfigMapFromDb();
+    const viewerTags = await getEventViewerTags(c.req.memberId, role);
     const eventTypes = Object.entries(eventTypeConfigMap)
-      .filter(([, config]) => role && config.assignmentRoles.includes(role) && config.isSchedulable !== false)
+      .filter(([, config]) => role && config.assignmentRoles.includes(role) && config.isSchedulable !== false && canViewEventType(config, viewerTags))
       .map(([eventType, config]) => ({
         eventType,
         title: config.title,
@@ -1329,20 +1336,21 @@ export default function registerEventRoutes(app) {
     const eventTypeConfigMap = await getEventTypeConfigMapFromDb();
     const eventType = toStringOrNull(c.req.query('eventType'));
     const role = c.req.role || null;
+    const viewerTags = await getEventViewerTags(c.req.memberId, role);
 
     if (eventType) {
       const config = getEventTypeConfig(eventType, eventTypeConfigMap);
       if (!config) {
         return c.json({ error: 'Validation failed', message: 'eventType query parameter must be supported when provided' }, 400);
       }
-      if (!verifyRole(c, config.allowedRoles)) {
+      if (!canViewEventType(config, viewerTags)) {
         return c.json({ error: 'Unauthorized access' }, 403);
       }
     }
 
     try {
       const allowedEventTypes = Object.entries(eventTypeConfigMap)
-        .filter(([, config]) => role && Array.isArray(config.allowedRoles) && config.allowedRoles.includes(role))
+        .filter(([, config]) => canViewEventType(config, viewerTags))
         .map(([configuredEventType]) => configuredEventType);
 
       if (!allowedEventTypes.length) {
@@ -1421,7 +1429,8 @@ export default function registerEventRoutes(app) {
       }
 
       const config = getEventTypeConfig(normalized.data.eventType, eventTypeConfigMap);
-      if (!verifyRole(c, config.assignmentRoles)) {
+      const viewerTags = await getEventViewerTags(c.req.memberId, c.req.role);
+      if (!(await verifyRole(c, config.assignmentRoles)) || !canViewEventType(config, viewerTags)) {
         return c.json({ error: 'Unauthorized access' }, 403);
       }
 
@@ -1455,7 +1464,7 @@ export default function registerEventRoutes(app) {
           eventTypeConfigMap,
           createdBy: c.req.memberId || null
         });
-        autoScheduledEvents.push(...autoScheduled);
+        autoScheduledEvents.push(...autoScheduled.filter(event => canViewEventType(eventTypeConfigMap[event.eventType], viewerTags)));
       }
 
       return c.json({
@@ -1489,7 +1498,8 @@ export default function registerEventRoutes(app) {
       }
 
       const config = getEventTypeConfig(loaded.eventDefinition.eventType, eventTypeConfigMap);
-      if (!config || !verifyRole(c, config.allowedRoles)) {
+      const viewerTags = await getEventViewerTags(c.req.memberId, c.req.role);
+      if (!canViewEventType(config, viewerTags)) {
         return c.json({ error: 'Unauthorized access' }, 403);
       }
 
@@ -1568,15 +1578,12 @@ export default function registerEventRoutes(app) {
       }
 
       const config = getEventTypeConfig(loaded.eventDefinition.eventType, eventTypeConfigMap);
-      if (!config) {
+      const viewerTags = await getEventViewerTags(c.req.memberId, c.req.role);
+      if (!canViewEventType(config, viewerTags)) {
         return c.json({ error: 'Unauthorized access' }, 403);
       }
 
-      const canManage = await canManageAssignments(c, loaded, eventTypeConfigMap);
-      if (!canManage && !(await verifyRole(c, config.allowedRoles))) {
-        return c.json({ error: 'Unauthorized access' }, 403);
-      }
-
+      const canManage = await canManageAssignments(c, loaded, eventTypeConfigMap, viewerTags);
       const event = await buildCalendarView(loaded.calendarSlot, loaded.eventDefinition);
       const { candidates, assigneeRoles, quickAddAssigneeRole, allowQuickAddAssignee, requiredGender } = await loadAssignmentCandidates(loaded.eventDefinition.eventType, eventTypeConfigMap);
       const unavailableMembers = await getUnavailableMembers(loaded.calendarSlot._id);
@@ -1634,8 +1641,6 @@ export default function registerEventRoutes(app) {
    */
   app.get('/api/member/assignments', async (c) => {
     try {
-      // Corrected role validation as per the new plan
-      verifyRole(c, ['deacon', 'staff', 'elder', 'usher']);
       const memberId = c.req.memberId;
       if (!memberId) {
         return c.json({ error: 'Unauthorized' }, 401);
@@ -1665,6 +1670,7 @@ export default function registerEventRoutes(app) {
       ]);
 
       const definitionsByEventType = new Map(eventTypeConfigs.map(def => [def.eventType, def]));
+      const viewerTags = await getEventViewerTags(memberId, c.req.role);
       const worshipDefinitionsById = new Map(worshipDefinitions.map(def => [def._id, def]));
       const signupByMemberAndCalendar = new Map();
       const signupsByCalendarId = new Map();
@@ -1682,6 +1688,9 @@ export default function registerEventRoutes(app) {
       const results = [];
       for (const event of futureEvents) {
         const definition = definitionsByEventType.get(event.eventType);
+        if (!canViewEventType(definition, viewerTags)) {
+          continue;
+        }
         const eventSignups = signupsByCalendarId.get(event._id) || [];
         const assignedPositionIds = [...new Set(eventSignups
           .filter(signup => signup.isAvailable !== false)
@@ -1722,7 +1731,7 @@ export default function registerEventRoutes(app) {
    */
   app.get('/api/event-assignments', async (c) => {
     try {
-      if (!(await verifyRole(c, ['deacon', 'staff', 'elder', 'usher', 'helper']))) {
+      if (!(await verifyRole(c, ['deacon', 'staff', 'elder', 'usher', 'helper', 'admin']))) {
         return c.json({ error: 'Unauthorized access' }, 403);
       }
       const serviceDate = c.req.query('serviceDate');
@@ -1732,7 +1741,7 @@ export default function registerEventRoutes(app) {
       }
 
       // 1. Get all events for the specified date
-      const events = (await safeCollectionFind('event_calendar', { serviceDate }))
+      let events = (await safeCollectionFind('event_calendar', { serviceDate }))
         .filter(event => event.isCancelled !== true);
 
       if (!events || events.length === 0) {
@@ -1741,6 +1750,8 @@ export default function registerEventRoutes(app) {
 
       // 2. Get event type config (titles) and each event's real position definition
       const eventTypeConfigMap = await getEventTypeConfigMapFromDb();
+      const viewerTags = await getEventViewerTags(c.req.memberId, c.req.role);
+      events = events.filter(event => canViewEventType(eventTypeConfigMap[event.eventType], viewerTags));
       const eventTypeNames = [...new Set(events.map(e => e.eventType).filter(Boolean))];
       const definitionsByType = new Map();
       for (const eventType of eventTypeNames) {
@@ -1789,7 +1800,7 @@ export default function registerEventRoutes(app) {
         const openPositions = enrichedPositions.filter(p => !p.assignedMemberId);
 
         const canManage = definition
-          ? await canManageAssignments(c, { calendarSlot: event, eventDefinition: definition }, eventTypeConfigMap)
+          ? await canManageAssignments(c, { calendarSlot: event, eventDefinition: definition }, eventTypeConfigMap, viewerTags)
           : false;
         const unavailableMembers = definition
           ? await getUnavailableMembers(event._id)
@@ -1936,7 +1947,6 @@ export default function registerEventRoutes(app) {
    */
   app.put('/api/events/:eventId/signup', async (c) => {
     try {
-      verifyRole(c, ['deacon', 'staff', 'elder', 'usher']);
       const memberId = c.req.memberId;
       if (!memberId) {
         return c.json({ error: 'Unauthorized' }, 401);
@@ -1953,6 +1963,12 @@ export default function registerEventRoutes(app) {
       const loaded = await loadCalendarAndDefinition(calendarId, eventTypeConfigMap);
       if (!loaded) {
         return c.json({ error: 'Event not found' }, 404);
+      }
+
+      const config = getEventTypeConfig(loaded.eventDefinition.eventType, eventTypeConfigMap);
+      const viewerTags = await getEventViewerTags(memberId, c.req.role);
+      if (!canViewEventType(config, viewerTags)) {
+        return c.json({ error: 'Unauthorized access' }, 403);
       }
 
       // Available -> grab the next open position directly. Unavailable -> free only this member's

@@ -325,7 +325,7 @@ This document describes what each API endpoint is used for and the input/output 
   - Required: `eventType`
   - Optional configurable fields:
     - `title`
-    - `allowedRoles: string[]`
+    - `allowedRoles: string[]` (member tags permitted to view and sign up; admins always have access)
     - `assignmentRoles: string[]`
     - `assigneeRoles: string[]`
     - `quickAddAssigneeRole`

@@ -111,6 +111,25 @@ describe('ballot collection event type seed', () => {
     expect(result.results[0]).toMatchObject({ eventType, action: 'updated' });
   });
 
+  test.each(['lords-supper-setup', 'lords-supper-leadership', 'lords-supper-cleanup'])(
+    'restricts %s visibility when updating existing event types',
+    async eventType => {
+      eventTypeCollection.updateOne.mockReset().mockResolvedValue({ matchedCount: 1, upsertedCount: 0 });
+      eventCalendarCollection.find.mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) });
+      vi.spyOn(process, 'argv', 'get').mockReturnValue(['node', 'seed-event-types.js', `--only=${eventType}`]);
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+      await import('../scripts/seed-event-types.js');
+      await vi.waitFor(() => expect(log).toHaveBeenCalled());
+
+      expect(eventTypeCollection.updateOne.mock.calls[0][1].$set).toMatchObject({
+        eventType,
+        allowedRoles: ['deacon', 'admin']
+      });
+      expect(eventTypeCollection.updateOne.mock.calls[0][1].$set).not.toHaveProperty('requiredViewerTag');
+    }
+  );
+
   test('reorders upcoming signups by signup time using updated position priorities', async () => {
     eventTypeCollection.updateOne.mockReset().mockResolvedValue({
       matchedCount: 1,

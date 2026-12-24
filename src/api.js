@@ -14,7 +14,8 @@ import registerSessionRoutes from './api/sessions.js'
 import { roleForTags } from './auth/auth.js'
 import registerContactFormRoutes from './form/contact-form.js'
 import { safeCollectionFind, safeCollectionFindOne } from './util/helpers.js'
-import logger, {getLogger, follow, addContexts, addContext } from './util/logger.js';
+import { canViewEventType, getEventViewerTags } from './util/event-access.js'
+import logger, {getLogger, addContext } from './util/logger.js';
 import { statSync } from 'fs'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -105,7 +106,7 @@ function readSiteTemplate(filePath) {
 }
 
 function canSeeSignUps(role) {
-  return ['deacon', 'staff', 'elder', 'usher'].includes(role)
+  return ['deacon', 'staff', 'elder', 'usher', 'admin'].includes(role)
 }
 
 function canScheduleEvents(role) {
@@ -113,7 +114,11 @@ function canScheduleEvents(role) {
 }
 
 function canViewAssignments(role) {
-  return ['deacon', 'staff'].includes(role)
+  return ['deacon', 'staff', 'admin'].includes(role)
+}
+
+async function memberHasAdminTag(memberId) {
+  return (await getEventViewerTags(memberId, null)).includes('admin')
 }
 
 function normalizeRoleList(roles) {
@@ -125,23 +130,17 @@ function normalizeRoleList(roles) {
     .filter(Boolean)
 }
 
-async function getEventsNavVisibility(role) {
-  if (!role) {
-    return {
-      showSignUpsLink: false,
-      showScheduleLink: false
-    }
-  }
-
+async function getEventsNavVisibility(role, memberId) {
   try {
     const eventTypes = await safeCollectionFind('event_types', { isActive: true })
 
     const todayIsoDate = new Date().toISOString().split('T')[0]
     const activeEventTypes = Array.isArray(eventTypes) ? eventTypes : []
+    const viewerTags = await getEventViewerTags(memberId, role)
 
     const signUpEventTypes = new Set(
       activeEventTypes
-        .filter(typeDoc => normalizeRoleList(typeDoc.allowedRoles).includes(role))
+        .filter(typeDoc => canViewEventType(typeDoc, viewerTags))
         .map(typeDoc => String(typeDoc.eventType || '').trim())
         .filter(Boolean)
     )
@@ -159,12 +158,14 @@ async function getEventsNavVisibility(role) {
     const hasFutureScheduledEvents = futureScheduledEvent !== null
 
     return {
+      hasSignUpEventTypes: signUpEventTypes.size > 0,
       showSignUpsLink: signUpEventTypes.size > 0 && hasFutureScheduledEvents,
       showScheduleLink: hasSchedulableEventTypes
     }
   } catch (error) {
     getLogger().warn(error, 'Failed to load event nav visibility from database; falling back to role-only visibility.')
     return {
+      hasSignUpEventTypes: false,
       showSignUpsLink: canSeeSignUps(role),
       showScheduleLink: canScheduleEvents(role)
     }
@@ -333,7 +334,7 @@ export function createApp() {
   app.get('/site-nav.html', async (c) => {
     addContext('routeType', 'static');
     const role = c.req.role || null
-    const visibility = await getEventsNavVisibility(role)
+    const visibility = await getEventsNavVisibility(role, c.req.memberId)
     const html = renderRoleAwareSiteNav(role, visibility)
     c.header('Content-Type', 'text/html')
     // Role-aware and database-driven: must not be served from shared cache.
@@ -347,13 +348,16 @@ export function createApp() {
   app.get('/sign-ups.html', async (c) => {
     addContext('routeType', 'static');
     const role = c.req.role || null
-    if (!canSeeSignUps(role)) {
+    const visibility = await getEventsNavVisibility(role, c.req.memberId)
+    const isAdmin = !canSeeSignUps(role) || !canViewAssignments(role)
+      ? await memberHasAdminTag(c.req.memberId)
+      : false
+    if (!canSeeSignUps(role) && !isAdmin && !visibility.hasSignUpEventTypes) {
       return c.redirect('/')
     }
 
-    const visibility = await getEventsNavVisibility(role)
     const html = renderPageWithNav('sign-ups.html', role, visibility)
-      .replace('<!--ASSIGNMENTS_ACCESS_SCRIPT-->', `<script>window.__CAN_VIEW_ASSIGNMENTS__ = ${canViewAssignments(role) ? 'true' : 'false'};</script>`)
+      .replace('<!--ASSIGNMENTS_ACCESS_SCRIPT-->', `<script>window.__CAN_VIEW_ASSIGNMENTS__ = ${canViewAssignments(role) || isAdmin ? 'true' : 'false'};</script>`)
     c.header('Cache-Control', 'private, no-store, max-age=0')
     c.header('Pragma', 'no-cache')
     c.header('Vary', 'Cookie')
@@ -368,7 +372,7 @@ export function createApp() {
       return c.redirect('/sign-ups.html')
     }
 
-    const visibility = await getEventsNavVisibility(role)
+    const visibility = await getEventsNavVisibility(role, c.req.memberId)
     const html = renderPageWithNav('event-schedule.html', role, visibility)
     c.header('Cache-Control', 'private, no-store, max-age=0')
     c.header('Vary', 'Cookie')
@@ -380,11 +384,11 @@ export function createApp() {
   app.get('/event-assignments.html', async (c) => {
     addContext('routeType', 'static');
     const role = c.req.role || null
-    if (!canViewAssignments(role)) {
+    if (!canViewAssignments(role) && !(await memberHasAdminTag(c.req.memberId))) {
       return c.redirect('/')
     }
 
-    const visibility = await getEventsNavVisibility(role)
+    const visibility = await getEventsNavVisibility(role, c.req.memberId)
     const html = renderPageWithNav('event-assignments.html', role, visibility)
     c.header('Cache-Control', 'private, no-store, max-age=0')
     c.header('Vary', 'Cookie')
@@ -421,7 +425,7 @@ export function createApp() {
   app.get('/', async (c) => {
     addContext('routeType', 'index');
     const role = c.req.role || null
-    const visibility = await getEventsNavVisibility(role)
+    const visibility = await getEventsNavVisibility(role, c.req.memberId)
     const html = renderRoleAwareHomePage(role, visibility)
     c.header('Cache-Control', 'private, no-store, max-age=0')
     c.header('Vary', 'Cookie')
@@ -432,7 +436,7 @@ export function createApp() {
   app.get('/index.html', async (c) => {
     addContext('routeType', 'index');
     const role = c.req.role || null
-    const visibility = await getEventsNavVisibility(role)
+    const visibility = await getEventsNavVisibility(role, c.req.memberId)
     const html = renderRoleAwareHomePage(role, visibility)
     c.header('Cache-Control', 'private, no-store, max-age=0')
     c.header('Vary', 'Cookie')
@@ -455,7 +459,7 @@ export function createApp() {
     
     if (navEmbedPages.includes(filename)) {
       const role = c.req.role || null
-      const visibility = await getEventsNavVisibility(role)
+      const visibility = await getEventsNavVisibility(role, c.req.memberId)
       const html = renderPageWithNav(filename, role, visibility)
       c.header('Cache-Control', 'private, no-store, max-age=0')
       c.header('Vary', 'Cookie')

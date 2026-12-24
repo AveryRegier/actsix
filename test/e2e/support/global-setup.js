@@ -203,9 +203,35 @@ async function seedCancellableEvents(post, staff) {
     eventType: 'e2e-signup-toggle', serviceDate: iphoneDate, serviceTime: '09:00'
   });
 
+  const seventhSunday = new Date(sixthSunday);
+  seventhSunday.setUTCDate(seventhSunday.getUTCDate() + 7);
+  const restrictedDate = seventhSunday.toISOString().split('T')[0];
+  await staffPost('/api/events/types', {
+    eventType: 'e2e-restricted-setup',
+    title: 'E2E Restricted Setup',
+    allowedRoles: ['deacon', 'admin'],
+    assignmentRoles: ['deacon', 'staff'],
+    defaultPositions: positions,
+    isSchedulable: false,
+    isActive: true,
+  });
+  await staffPost('/api/events/types', {
+    eventType: 'e2e-restricted-parent',
+    title: 'E2E Restricted Parent',
+    allowedRoles: ['deacon', 'staff', 'admin'],
+    assignmentRoles: ['deacon', 'staff'],
+    defaultPositions: positions,
+    scheduleDependencies: [{ eventType: 'e2e-restricted-setup', offsetMinutes: -60, uniquePer: 'slot' }],
+    isActive: true,
+  });
+  await staffPost('/api/events', {
+    eventType: 'e2e-restricted-parent', serviceDate: restrictedDate, serviceTime: '09:00'
+  });
+
   return {
     signupToggle: { title: 'E2E Signup Toggle', serviceDate: fifthDate, eventId: signupToggleCreated.id },
     iphoneCoverage: { title: 'E2E Signup Toggle', serviceDate: iphoneDate, eventId: iphoneCreated.id },
+    restrictedSignup: { title: 'E2E Restricted Setup', serviceDate: restrictedDate },
     assignClear: { title: 'E2E Assign Clear', serviceDate: fourthDate, eventId: assignCreated.id },
     denied: await seedGroup('e2e-cancel-view', 'E2E Cancel View', sunday),
     flow: await seedGroup('e2e-cancel-flow', 'E2E Cancel Flow', followingSunday.toISOString().split('T')[0]),

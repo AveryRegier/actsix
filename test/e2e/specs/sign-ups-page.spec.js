@@ -14,6 +14,29 @@ test.describe('sign ups page (site-only)', () => {
     await expect(page).toHaveURL(/email-login\.html/);
   });
 
+  for (const role of ['deacon', 'admin', 'staff']) {
+    test(`${role} sees restricted sign-ups only when eligible`, async ({ page }) => {
+      const seed = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'test-results', 'e2e-summary-seed.json'), 'utf8'))
+        .cancelEvents.restrictedSignup;
+      await authenticateAsSeededMember(page, role);
+      await page.goto('/sign-ups.html');
+      await expect(page.locator('.signups-event-card', { hasText: 'E2E Restricted Parent' })).toBeVisible();
+      const card = page.locator('.signups-event-card', { hasText: seed.title });
+      if (role === 'staff') {
+        await expect(card).toHaveCount(0);
+        return;
+      }
+
+      await expect(card).toBeVisible();
+      await card.getByRole('button', { name: 'Available', exact: true }).click();
+      await expect(card.getByText('Your status: Assigned to Aisle 4 Front Center')).toBeVisible();
+      await card.getByRole('button', { name: 'Unavailable', exact: true }).click();
+      await expect(card.getByText('Your status: Marked unavailable')).toBeVisible();
+      await page.goto(`/event-assignments.html?serviceDate=${encodeURIComponent(seed.serviceDate)}`);
+      await expect(page.getByText(seed.title, { exact: false }).first()).toBeVisible();
+    });
+  }
+
   test('availability buttons show a busy state, send one request, and Unavailable frees the position', async ({ page }) => {
     const seed = readSignupToggleSeed();
     await authenticateAsSeededMember(page, 'deacon');
