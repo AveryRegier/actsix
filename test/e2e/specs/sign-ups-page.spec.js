@@ -71,6 +71,8 @@ test.describe('sign ups page (site-only)', () => {
     await expect(card.getByText('Your status: Assigned to Aisle 2 Front Left (A)')).toBeVisible();
     await expect(card.getByRole('img', { name: 'Your assigned aisle: 2; colored areas show your serving sections' })).toBeVisible();
     await expect(card.locator('.seat-section[data-serving="true"]')).toHaveCount(4);
+    await expect(card.locator('.seat-section[data-coverage="primary"][fill="#82bc87"]')).toHaveCount(1);
+    await expect(card.locator('.seat-section[data-coverage="additional"][fill="#d98279"]')).toHaveCount(3);
     await expect(card.getByText('Filled: 1/2')).toBeVisible();
     await expect(card.locator('.signup-action-btn[data-available="true"]')).toHaveCount(0);
     await expect(card.locator('.signup-action-btn[data-available="false"]')).toBeVisible();
@@ -82,10 +84,14 @@ test.describe('sign ups page (site-only)', () => {
     await expect(coverageDialog.getByText('Sections currently served by this position.')).toBeVisible();
     await expect(coverageDialog.getByRole('img', { name: 'Serving sections for Aisle 2 Front Left (A)' })).toBeVisible();
     await expect(coverageDialog.locator('.seat-section[data-serving="true"]')).toHaveCount(4);
+    await expect(coverageDialog.locator('.seat-section[data-coverage="primary"]')).toHaveCount(1);
+    await expect(coverageDialog.locator('.seat-section[data-coverage="additional"]')).toHaveCount(3);
     await coverageDialog.getByRole('button', { name: 'Close' }).click();
     await page.locator('.position-coverage-trigger[data-position-id="2-FL-B"]').click();
     await expect(coverageDialog.getByText('If filled, this position would serve these sections.')).toBeVisible();
     await expect(coverageDialog.locator('.seat-section[data-serving="true"]')).toHaveCount(2);
+    await expect(coverageDialog.locator('.seat-section[data-coverage="primary"]')).toHaveCount(1);
+    await expect(coverageDialog.locator('.seat-section[data-coverage="additional"]')).toHaveCount(1);
     await coverageDialog.getByRole('button', { name: 'Close' }).click();
 
     await page.setViewportSize({ width: 500, height: 800 });

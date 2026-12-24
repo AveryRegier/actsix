@@ -26,10 +26,12 @@ export function isWorshipPosition(positionId) {
   return getPositionDetails(positionId) !== null;
 }
 
-export function getServingSections(positionId, assignedPositionIds) {
+export function getServingSectionCoverage(positionId, assignedPositionIds) {
+  const primarySections = new Set();
+  const additionalSections = new Set();
   const current = getPositionDetails(positionId);
   if (!current) {
-    return new Set();
+    return { primarySections, additionalSections };
   }
 
   const assignedPositions = Array.from(new Set(
@@ -57,12 +59,12 @@ export function getServingSections(positionId, assignedPositionIds) {
   const row = SEAT_ROWS.find(({ firstAisle, lastAisle }) =>
     current.aisle >= firstAisle && current.aisle <= lastAisle
   );
-  const sections = new Set();
+  const primaryDirections = current.side ? [current.side === 'A' ? -1 : 1] : [-1, 1];
   const directions = assignedAtAisle > 1 && current.side
-    ? [current.side === 'A' ? -1 : 1]
+    ? primaryDirections
     : [-1, 1];
 
-  const addAisleSections = (coverageRow, startAisle, coverageDirections) => {
+  const addAisleSections = (sections, coverageRow, startAisle, coverageDirections) => {
     for (const direction of coverageDirections) {
       const sectionAisle = direction < 0 ? startAisle - 1 : startAisle;
       if (sectionAisle >= coverageRow.firstAisle && sectionAisle < coverageRow.lastAisle) {
@@ -71,12 +73,19 @@ export function getServingSections(positionId, assignedPositionIds) {
     }
   };
 
-  addAisleSections(row, current.aisle, directions);
+  addAisleSections(primarySections, row, current.aisle, primaryDirections);
+  addAisleSections(additionalSections, row, current.aisle,
+    directions.filter(direction => !primaryDirections.includes(direction)));
   const backAisle = FRONT_TO_BACK_AISLE[current.aisle];
   if (backAisle && !occupiedAisles.has(backAisle)) {
-    addAisleSections(SEAT_ROWS[1], backAisle, directions);
+    addAisleSections(additionalSections, SEAT_ROWS[1], backAisle, directions);
   }
-  return sections;
+  return { primarySections, additionalSections };
+}
+
+export function getServingSections(positionId, assignedPositionIds) {
+  const { primarySections, additionalSections } = getServingSectionCoverage(positionId, assignedPositionIds);
+  return new Set([...primarySections, ...additionalSections]);
 }
 
 export function isWorshipCoverageBalanced(assignments) {

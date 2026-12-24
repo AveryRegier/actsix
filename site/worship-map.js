@@ -1,4 +1,4 @@
-import { getServingSections, SEAT_ROWS } from './worship-coverage.js';
+import { getServingSectionCoverage, SEAT_ROWS } from './worship-coverage.js';
 
 // Aisle entrance coordinates on the worship center map (stage at right), keyed by position number prefix.
 const AISLE_MARKERS = {
@@ -44,14 +44,15 @@ export function renderAssignedAisleMap(positionId, note = '', assignedPositionId
   }
 
   const { x, y } = AISLE_MARKERS[aisle];
-  const servingSections = getServingSections(positionId, assignedPositionIds);
+  const { primarySections, additionalSections } = getServingSectionCoverage(positionId, assignedPositionIds);
   const blocks = SEAT_BLOCKS.map((points, index) => {
     const row = SEAT_ROWS.find(({ firstSectionIndex, firstAisle, lastAisle }) =>
       index >= firstSectionIndex && index < firstSectionIndex + lastAisle - firstAisle
     );
     const firstAisle = row.firstAisle + index - row.firstSectionIndex;
-    const serving = servingSections.has(index);
-    return `<polygon class="seat-section" data-section="${firstAisle}-${firstAisle + 1}" data-serving="${serving}" points="${points}" fill="${serving ? '#d98279' : '#f7f9fa'}" stroke="#222" stroke-width="4"/>`;
+    const coverage = primarySections.has(index) ? 'primary' : additionalSections.has(index) ? 'additional' : 'none';
+    const fill = coverage === 'primary' ? '#82bc87' : coverage === 'additional' ? '#d98279' : '#f7f9fa';
+    return `<polygon class="seat-section" data-section="${firstAisle}-${firstAisle + 1}" data-serving="${coverage !== 'none'}" data-coverage="${coverage}" points="${points}" fill="${fill}" stroke="#222" stroke-width="4"/>`;
   }).join('');
   const stage = '<polygon points="640,330 710,265 945,495 945,730 710,965 640,900" fill="#eef1f3" stroke="#222" stroke-width="4"/>'
     + '<text x="800" y="620" font-size="34" text-anchor="middle" fill="#555">Stage</text>';
@@ -61,7 +62,9 @@ export function renderAssignedAisleMap(positionId, note = '', assignedPositionId
     + (note ? `<text x="${x - 46}" y="${y + 9}" font-size="26" font-style="italic" text-anchor="end" fill="#333" stroke="#fff" stroke-width="5" paint-order="stroke">${esc(note)}</text>` : '');
 
   return `<div class="assigned-aisle-map" style="margin-top:12px;">`
-    + `<div style="font-size:0.9em; margin-bottom:4px;"><span style="display:inline-block; width:12px; height:12px; background:#d98279; border:1px solid #222; margin-right:5px;"></span>${esc(options.legend || 'Your serving sections')}</div>`
+    + `<div style="font-size:0.9em; margin-bottom:4px;">${esc(options.legend || 'Your serving sections')}: `
+    + '<span style="display:inline-block; width:12px; height:12px; background:#82bc87; border:1px solid #222; margin-right:5px;"></span>Primary '
+    + '<span style="display:inline-block; width:12px; height:12px; background:#d98279; border:1px solid #222; margin-left:8px; margin-right:5px;"></span>Covering unfilled positions</div>'
     + `<svg viewBox="-150 0 1120 1230" role="img" aria-label="${esc(options.ariaLabel || `Your assigned aisle: ${aisle}; colored areas show your serving sections`)}" style="width:100%; max-width:480px; display:block; background:#fff;">`
     + `${blocks}${stage}${marker}</svg></div>`;
 }

@@ -9,6 +9,7 @@ The Sign Ups page groups upcoming services by date. Use it to tell the team whet
 3. Click **Available** if you can serve, or **Unavailable** if you cannot.
    - The page saves your choice right away and updates the status badge.
    - After you pick one option, the page shows the opposite button so you can change your answer later.
+   - For auditorium assignments, green map sections are your primary sections. Red sections are extra coverage for unfilled positions.
 4. If an **Assignments** button appears for a date, open it to review that date's assignment list.
 
 ![Sign Ups availability buttons and status badge](../images/sign-ups-availability.png)
