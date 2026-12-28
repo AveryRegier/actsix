@@ -2,6 +2,7 @@ import { deleteCookie } from 'hono/cookie';
 import { revokeAllAuthSessions } from '../auth/session-storage.js';
 import { getLogger } from '../util/logger.js';
 import { auditAuthEvent } from '../auth/auth-audit.js';
+import { authCookieOptions } from '../auth/auth-cookie-policy.js';
 
 export default function registerSessionRoutes(app) {
     app.post('/api/sessions/revoke-all', async (c) => {
@@ -11,7 +12,7 @@ export default function registerSessionRoutes(app) {
 
         try {
             const sessionVersion = await revokeAllAuthSessions(c.req.memberId);
-            deleteCookie(c, 'actsix', { path: '/', sameSite: 'Lax' });
+            deleteCookie(c, 'actsix', authCookieOptions());
             auditAuthEvent('auth_session_revoked', {
                 memberId: c.req.memberId,
                 scope: 'all_sessions',

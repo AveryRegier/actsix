@@ -9,6 +9,7 @@ import {
 } from './auth-rate-limit.js';
 import { normalizeEmailAddress } from './email-normalization.js';
 import { auditAuthEvent, authAuditFingerprint } from './auth-audit.js';
+import { authCookieOptions } from './auth-cookie-policy.js';
 
 const publicLoginHelpAssetPattern = /^\/help\/(?:behaviors\/login\.md|images\/login-(?:email|code)-form(?:\.mobile)?\.png)$/;
 
@@ -145,10 +146,8 @@ export default function registerEmailLoginRoutes(app) {
       const token = generateToken(user);
       await recordAuthSession(token, 'email');
       setCookie(c, 'actsix', token, {
-        path: '/',
+        ...authCookieOptions(),
         httpOnly: true,
-        secure: true,
-        sameSite: 'Lax',
         maxAge: 361 * 24 * 60 * 60
       });
       auditAuthEvent('email_login_succeeded', {
@@ -236,10 +235,11 @@ export default function registerEmailLoginRoutes(app) {
     }
 
     // Clear common auth cookies used across flows.
-    deleteCookie(c, 'actsix', { path: '/', sameSite: 'Lax' });
-    deleteCookie(c, 'access_token', { path: '/', sameSite: 'Lax' });
-    deleteCookie(c, 'id_token', { path: '/', sameSite: 'Lax' });
-    deleteCookie(c, 'refresh_token', { path: '/', sameSite: 'Lax' });
+    const cookieOptions = authCookieOptions();
+    deleteCookie(c, 'actsix', cookieOptions);
+    deleteCookie(c, 'access_token', cookieOptions);
+    deleteCookie(c, 'id_token', cookieOptions);
+    deleteCookie(c, 'refresh_token', cookieOptions);
 
     // Clear client-side cache on logout to prevent cached nav from showing the previous user's links
     const html = `<!DOCTYPE html>

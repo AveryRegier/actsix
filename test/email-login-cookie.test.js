@@ -40,8 +40,11 @@ import registerEmailLoginRoutes from '../src/auth/email-login.js';
 
 describe('email login session cookie', () => {
     let app;
+    let originalAllowedFrameHost;
 
     beforeEach(() => {
+        originalAllowedFrameHost = process.env.ALLOWED_FRAME_HOST;
+        delete process.env.ALLOWED_FRAME_HOST;
         authenticateUser.mockReset();
         generateToken.mockClear();
         verifyToken.mockReturnValue(null);
@@ -60,6 +63,8 @@ describe('email login session cookie', () => {
     });
 
     afterEach(() => {
+        if (originalAllowedFrameHost === undefined) delete process.env.ALLOWED_FRAME_HOST;
+        else process.env.ALLOWED_FRAME_HOST = originalAllowedFrameHost;
         vi.clearAllMocks();
     });
 
@@ -90,6 +95,22 @@ describe('email login session cookie', () => {
         expect(cookie).toContain('HttpOnly');
         expect(cookie).toContain('Secure');
         expect(cookie).toContain('SameSite=Lax');
+    });
+
+    it('uses a cross-site-capable cookie for the configured frame host', async () => {
+        process.env.ALLOWED_FRAME_HOST = 'embed.example.test';
+        authenticateUser.mockResolvedValue({ _id: 'member' });
+
+        const response = await app.request('https://app.example.test/email-validate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: 'member@example.test', validationCode: '123456' })
+        });
+
+        const cookie = response.headers.get('set-cookie');
+        expect(response.status).toBe(200);
+        expect(cookie).toContain('Secure');
+        expect(cookie).toContain('SameSite=None');
     });
 
     it('does not set a cookie for an invalid validation code', async () => {
