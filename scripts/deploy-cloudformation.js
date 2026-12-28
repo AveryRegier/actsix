@@ -24,6 +24,7 @@ function runAws(args, { captureOutput = false } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn('aws', args, {
       cwd: projectDirectory,
+      env: { ...process.env, AWS_PAGER: '' },
       stdio: captureOutput ? ['ignore', 'pipe', 'pipe'] : 'inherit'
     });
     let stdout = '';

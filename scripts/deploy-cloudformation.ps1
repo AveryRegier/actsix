@@ -8,6 +8,7 @@ param(
     [switch]$DeployCognitoStack = $false
 )
 
+$env:AWS_PAGER = ""
 
 # Deploy Cognito stack first
 $CognitoStackName = "actsix-cognito-stack"
