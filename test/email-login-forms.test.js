@@ -17,11 +17,13 @@ describe('email login storage', () => {
         writes = [];
         allowCookies = true;
         const form = () => ({ style: {}, addEventListener: vi.fn(), querySelector: vi.fn() });
+        const input = value => ({ value, addEventListener: vi.fn() });
         elements = {
-            emailLoginForm: { ...form(), email: { value: 'member@example.test' } },
+            emailLoginForm: { ...form(), email: { value: 'member@example.test' }, requestSubmit: vi.fn() },
             validationForm: form(),
+            email: input('member@example.test'),
             validationEmail: { value: 'member@example.test' },
-            code: { value: '123456', focus: vi.fn() },
+            code: { ...input('123456'), focus: vi.fn() },
             changeEmailBtn: { addEventListener: vi.fn() },
             loginStorageError: { hidden: true },
             loginStorageErrorMessage: { textContent: '' }
@@ -78,6 +80,39 @@ describe('email login storage', () => {
         }));
         expect(writes).toHaveLength(0);
         expect(pageWindow.location.href).toBe('/');
+    });
+
+    it('submits the active form when Enter is pressed', () => {
+        initializeEmailLoginForms();
+        const emailKeydown = elements.email.addEventListener.mock.calls.find(
+            ([eventName]) => eventName === 'keydown'
+        )[1];
+        const codeKeydown = elements.code.addEventListener.mock.calls.find(
+            ([eventName]) => eventName === 'keydown'
+        )[1];
+
+        const emailEvent = { key: 'Enter', isComposing: false, preventDefault: vi.fn() };
+        emailKeydown(emailEvent);
+        expect(emailEvent.preventDefault).toHaveBeenCalledOnce();
+        expect(elements.emailLoginForm.requestSubmit).toHaveBeenCalledOnce();
+
+        elements.validationForm.requestSubmit = vi.fn();
+        const codeEvent = { key: 'Enter', isComposing: false, preventDefault: vi.fn() };
+        codeKeydown(codeEvent);
+        expect(elements.validationForm.requestSubmit).toHaveBeenCalledOnce();
+    });
+
+    it('does not submit while an input method is composing text', () => {
+        initializeEmailLoginForms();
+        const emailKeydown = elements.email.addEventListener.mock.calls.find(
+            ([eventName]) => eventName === 'keydown'
+        )[1];
+        const event = { key: 'Enter', isComposing: true, preventDefault: vi.fn() };
+
+        emailKeydown(event);
+
+        expect(event.preventDefault).not.toHaveBeenCalled();
+        expect(elements.emailLoginForm.requestSubmit).not.toHaveBeenCalled();
     });
 
     it('requests storage access during the email submission when cookies are blocked', async () => {

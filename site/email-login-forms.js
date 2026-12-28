@@ -72,6 +72,7 @@ export function deduplicateEmailLoginForm() {
 export function initializeEmailLoginForms() {
     const emailForm = document.getElementById('emailLoginForm');
     const validationForm = document.getElementById('validationForm');
+    const emailInput = document.getElementById('email');
     const validationEmailInput = document.getElementById('validationEmail');
     const codeInput = document.getElementById('code');
     const changeEmailBtn = document.getElementById('changeEmailBtn');
@@ -80,6 +81,19 @@ export function initializeEmailLoginForms() {
 
     if (!emailForm || !validationForm || !validationEmailInput || !changeEmailBtn) {
         return;
+    }
+
+    function submitFormOnEnter(form, input) {
+        if (!input) return;
+        input.addEventListener('keydown', function(event) {
+            if (event.key !== 'Enter' || event.isComposing) return;
+            event.preventDefault();
+            if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit();
+            } else {
+                form.querySelector('button[type="submit"]')?.click();
+            }
+        });
     }
 
     function showStorageError(message) {
@@ -177,4 +191,7 @@ export function initializeEmailLoginForms() {
         if (emailField) emailField.value = validationEmailInput.value || '';
         showEmailForm();
     });
+
+    submitFormOnEnter(emailForm, emailInput);
+    submitFormOnEnter(validationForm, codeInput);
 }
